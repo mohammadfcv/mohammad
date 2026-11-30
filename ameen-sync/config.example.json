@@ -1,0 +1,69 @@
+{
+  "sql": {
+    "server": "localhost",
+    "instance": "SQLEXPRESS",
+    "port": null,
+    "database": "AmeenDB",
+    "user": "ameen_sync",
+    "password": "ضع كلمة السر هون أو بمتغير البيئة AMEEN_SQL_PASSWORD",
+    "encrypt": false,
+    "trustServerCertificate": true,
+    "windowsAuth": false
+  },
+
+  "ameen": {
+    "tables": { "materials": "mt000", "stock": "ms000", "stores": "st000", "groups": "gr000", "currencies": "my000" },
+    "pricesStoredIn": "base",
+    "useMaterialRate": false,
+    "baseCurrencyCode": null,
+    "currencyAliases": { "ل.س": "SYP", "$": "USD" },
+    "outputCurrencies": [],
+    "priceDecimals": 4,
+    "deriveMissingUnitPrices": true,
+    "excludeHidden": true,
+    "exposeCost": false,
+    "stores": [],
+    "columns": {}
+  },
+
+  "refreshSeconds": 60,
+  "stateDir": "data",
+
+  "api": {
+    "host": "127.0.0.1",
+    "port": 8787,
+    "apiKeys": ["غيّر-هالمفتاح-لشي-طويل-وعشوائي"],
+    "cors": false
+  },
+
+  "targets": [
+    {
+      "type": "woocommerce",
+      "name": "my-shop",
+      "enabled": false,
+      "dryRun": true,
+      "url": "https://shop.example.com",
+      "consumerKey": "ck_xxx",
+      "consumerSecret": "cs_xxx",
+      "queryStringAuth": false,
+      "matchBy": "code",
+      "unit": 1,
+      "priceType": "retail",
+      "salePriceType": null,
+      "currency": "USD",
+      "decimals": 2,
+      "skipZeroPrice": true,
+      "stores": [],
+      "updatePrice": true,
+      "updateStock": true
+    },
+    {
+      "type": "webhook",
+      "name": "my-webhook",
+      "enabled": false,
+      "url": "https://example.com/ameen-webhook",
+      "secret": "سر-مشترك-للتوقيع",
+      "batchSize": 200
+    }
+  ]
+}

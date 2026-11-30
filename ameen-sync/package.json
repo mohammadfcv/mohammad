@@ -1,0 +1,19 @@
+{
+  "name": "ameen-sync",
+  "version": "1.0.0",
+  "description": "وسيط مزامنة (API) بين برنامج الأمين والمتاجر الإلكترونية: مواد، أسعار بكل العملات، كميات حسب الوحدات والمستودعات",
+  "private": true,
+  "main": "src/cli.js",
+  "engines": { "node": ">=18" },
+  "scripts": {
+    "start": "node src/cli.js serve",
+    "discover": "node src/cli.js discover",
+    "check": "node src/cli.js check",
+    "sync": "node src/cli.js sync",
+    "export": "node src/cli.js export",
+    "test": "node --test test/*.test.js"
+  },
+  "dependencies": {
+    "mssql": "^11.0.1"
+  }
+}
