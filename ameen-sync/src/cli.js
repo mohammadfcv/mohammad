@@ -32,13 +32,23 @@ function loadConfig() {
 async function discover(cfg) {
   const db = await connect(cfg.sql);
   const t = { materials: 'mt000', stock: 'ms000', stores: 'st000', groups: 'gr000', currencies: 'my000', ...(cfg.ameen?.tables || {}) };
+  const { resolveColumns } = require('./schema');
   const report = { database: cfg.sql.database, at: new Date().toISOString(), tables: {} };
   try {
-    const all = await db.listTables();
-    console.log(`\nقاعدة البيانات: ${cfg.sql.database} — فيها ${all.length} جدول`);
+    console.log(`\nنجح الاتصال (${db.driverName}). القاعدة المحددة: ${cfg.sql.database}`);
+    try {
+      const dbs = await db.listDatabases();
+      report.databases = dbs;
+      console.log(`قواعد البيانات على السيرفر: ${dbs.join(' | ')}`);
+      for (const name of dbs) {
+        try {
+          const cols = await db.tableColumns(`${name}.mt000`);
+          if (cols.length) console.log(`  • ${name}: فيها جدول مواد mt000`);
+        } catch { /* ما في صلاحية على هالقاعدة */ }
+      }
+    } catch { /* ما في صلاحية */ }
     for (const [kind, table] of Object.entries(t)) {
       const cols = await db.tableColumns(table);
-      const { resolveColumns } = require('./schema');
       const r = cols.length ? resolveColumns(kind, cols, cfg.ameen?.columns?.[kind]) : { map: {}, missing: ['(الجدول مش موجود)'] };
       const unmapped = cols.filter((c) => !Object.values(r.map).includes(c));
       report.tables[table] = { kind, exists: cols.length > 0, columns: cols, mapping: r.map, missing: r.missing, sample: cols.length ? await db.sample(table, kind === 'materials' ? 3 : 10) : [] };
@@ -56,6 +66,16 @@ async function discover(cfg) {
     console.log(`\nالعملات: ${catalog.currencies.map((c) => `${c.code}=${c.rate}${c.isBase ? ' (أساسية)' : ''}`).join(' | ')}`);
     console.log(`المستودعات: ${catalog.stores.map((s) => `${s.code} ${s.name}`).join(' | ') || '-'}`);
     console.log(`عدد المواد: ${catalog.products.length}`);
+    const sc = catalog.stockCheck;
+    report.stockCheck = sc;
+    const srcName = { ms000: `جدول ${t.stock}`, bills: 'الفواتير المرحّلة', none: 'بطاقة المادة بس (بدون مستودعات)' }[sc.source];
+    console.log(`مصدر الكميات: ${srcName}`);
+    if (sc.source !== 'none' && sc.total) {
+      const pct = ((sc.matched / sc.total) * 100).toFixed(1);
+      console.log(`مطابقة مجموع المستودعات مع الكمية ببطاقة المادة: ${sc.matched} من ${sc.total} (${pct}%)`);
+      for (const x of sc.samples) console.log(`  ✗ ${x.code}: البطاقة ${x.cardQty} — المحسوب ${x.computed}`);
+      if (sc.matched < sc.total) console.log('  إذا الفرق كبير، جرّب "stockSource": "bills" أو "ms000"، أو "includeUnposted": true، وقارن مع جرد المستودع بالأمين.');
+    }
     for (const w of catalog.warnings) console.log(`⚠ ${w}`);
   } finally {
     await db.close();

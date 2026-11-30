@@ -2,7 +2,7 @@
 const test = require('node:test');
 const assert = require('node:assert');
 const { loadCatalog } = require('../src/catalog');
-const { fakeDb, makeTables } = require('./fixtures');
+const { fakeDb, makeTables, addBills } = require('./fixtures');
 
 const cfg = (ameen = {}) => ({ ameen });
 
@@ -41,15 +41,37 @@ test('أسعار مخزنة بعملة المادة + إظهار الكلفة + 
   assert.deepEqual(c.stores.map((s) => s.code), ['02']);
 });
 
-test('بيشتغل حتى لو ms000 و my000 مش موجودين', async () => {
+test('بيشتغل حتى لو ms000 و my000 والفواتير مش موجودين', async () => {
   const t = makeTables();
   delete t.ms000;
   delete t.my000;
   const c = await loadCatalog(fakeDb(t), cfg({ baseCurrencyCode: 'SYP' }));
   const a = c.products.find((p) => p.code === 'A100');
   assert.equal(a.stock.total, 270, 'بياخد Qty من mt000');
+  assert.deepEqual(a.stock.byStore, []);
   assert.deepEqual(a.units[0].prices.retail, { SYP: 30000 });
+  assert.equal(c.stockCheck.source, 'none');
   assert.equal(c.warnings.length, 2);
+});
+
+test('الكميات من الفواتير: إدخال وإخراج وهدايا، والمرحّل بس، ومقارنة مع بطاقة المادة', async () => {
+  const t = addBills(makeTables());
+  delete t.ms000; // auto -> bills
+  const c = await loadCatalog(fakeDb(t), cfg());
+  assert.equal(c.stockCheck.source, 'bills');
+  const a = c.products.find((p) => p.code === 'A100');
+  // 01: 290+10-60 = 240 ، 02: 30
+  assert.deepEqual(a.stock.byStore.map((s) => [s.code, s.qty]), [['01', 240], ['02', 30]]);
+  assert.equal(a.units[1].stock.byStore['01'], 20);
+  assert.equal(c.stockCheck.matched, 2, 'الكميات مطابقة لـ mt000.Qty');
+  // مع الفواتير غير المرحّلة: 240-999
+  const c2 = await loadCatalog(fakeDb(t), cfg({ includeUnposted: true }));
+  assert.equal(c2.products.find((p) => p.code === 'A100').stock.byStore[0].qty, -759);
+  assert.equal(c2.stockCheck.matched, 1);
+  assert.equal(c2.stockCheck.samples[0].code, 'A100');
+  // فرض الفواتير حتى لو ms000 موجود
+  const c3 = await loadCatalog(fakeDb(addBills(makeTables())), cfg({ stockSource: 'bills' }));
+  assert.equal(c3.stockCheck.source, 'bills');
 });
 
 test('أسماء أعمدة مختلفة عبر columns override', async () => {

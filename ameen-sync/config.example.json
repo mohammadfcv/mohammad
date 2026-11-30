@@ -1,18 +1,23 @@
 {
   "sql": {
-    "server": "localhost",
-    "instance": "SQLEXPRESS",
+    "driver": "windows",
+    "protocol": "auto",
+    "server": "192.168.1.30",
+    "instance": "",
+    "pipe": "",
     "port": null,
-    "database": "AmeenDB",
+    "database": "Data2024",
     "user": "ameen_sync",
     "password": "ضع كلمة السر هون أو بمتغير البيئة AMEEN_SQL_PASSWORD",
+    "windowsAuth": false,
     "encrypt": false,
-    "trustServerCertificate": true,
-    "windowsAuth": false
+    "trustServerCertificate": true
   },
 
   "ameen": {
-    "tables": { "materials": "mt000", "stock": "ms000", "stores": "st000", "groups": "gr000", "currencies": "my000" },
+    "tables": { "materials": "mt000", "stock": "ms000", "stores": "st000", "groups": "gr000", "currencies": "my000", "billItems": "bi000", "bills": "bu000", "billTypes": "bt000" },
+    "stockSource": "auto",
+    "includeUnposted": false,
     "pricesStoredIn": "base",
     "useMaterialRate": false,
     "baseCurrencyCode": null,

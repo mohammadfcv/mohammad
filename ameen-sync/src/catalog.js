@@ -43,12 +43,15 @@ async function readTable(db, kind, tableName, overrides, { optional = false } = 
 
 async function loadCatalog(db, cfg) {
   const a = cfg.ameen || {};
-  const t = { materials: 'mt000', stock: 'ms000', stores: 'st000', groups: 'gr000', currencies: 'my000', ...(a.tables || {}) };
+  const t = {
+    materials: 'mt000', stock: 'ms000', stores: 'st000', groups: 'gr000', currencies: 'my000',
+    billItems: 'bi000', bills: 'bu000', billTypes: 'bt000', ...(a.tables || {}),
+  };
   const ov = a.columns || {};
 
   const [mat, stock, stores, groups, curr] = [
     await readTable(db, 'materials', t.materials, ov.materials),
-    await readTable(db, 'stock', t.stock, ov.stock, { optional: true }),
+    await loadStock(db, a, t, ov),
     await readTable(db, 'stores', t.stores, ov.stores, { optional: true }),
     await readTable(db, 'groups', t.groups, ov.groups, { optional: true }),
     await readTable(db, 'currencies', t.currencies, ov.currencies, { optional: true }),
@@ -103,10 +106,12 @@ async function loadCatalog(db, cfg) {
     const m = stockByMat.get(mg);
     m.set(st.code, { code: st.code, name: st.name, qty: (m.get(st.code)?.qty || 0) + num(s.qty) });
   }
-  const hasStoreStock = stock.rows.length > 0 || !stock.missing.length;
+  const hasStoreStock = stock.source !== 'none';
 
   // ---- المواد ----
   const pricesInBase = (a.pricesStoredIn || 'base') === 'base';
+  // مقارنة الكمية المحسوبة بالمستودعات مع الكمية ببطاقة المادة (mt000.Qty)
+  const stockCheck = { source: stock.source, total: 0, matched: 0, samples: [] };
   const products = [];
   for (const m of mat.rows) {
     if (a.excludeHidden !== false && m.hidden != null && num(m.hidden) !== 0 && m.hidden !== false) continue;
@@ -127,6 +132,9 @@ async function loadCatalog(db, cfg) {
     const stores = stockByMat.get(guid);
     const byStore = stores ? [...stores.values()].map((s) => ({ ...s, qty: round(s.qty) })) : [];
     const totalQty = hasStoreStock ? byStore.reduce((s, x) => s + x.qty, 0) : num(m.qty);
+    stockCheck.total++;
+    if (hasStoreStock && m.qty != null && Math.abs(totalQty - num(m.qty)) < 0.001) stockCheck.matched++;
+    else if (hasStoreStock && m.qty != null && stockCheck.samples.length < 10) stockCheck.samples.push({ code: str(m.code), cardQty: round(num(m.qty)), computed: round(totalQty) });
 
     const units = unitDefs.map((u) => {
       const prices = {};
@@ -181,11 +189,42 @@ async function loadCatalog(db, cfg) {
     currencies: currencies.map(({ guid, rateToBase, ...c }) => ({ ...c, isBase: guid === base.guid && c.code === base.code })),
     baseCurrency: base.code,
     columnMaps: { materials: mat.map, stock: stock.map, stores: stores.map, groups: groups.map, currencies: curr.map },
+    stockCheck,
     warnings: [
-      ...(stock.missing.length ? [`جدول الكميات حسب المستودع (${t.stock}) مش متاح: ${stock.missing.join(', ')} — رح نستخدم الكمية الإجمالية من ${t.materials}`] : []),
+      ...stock.warnings,
       ...(curr.missing.length ? [`جدول العملات (${t.currencies}) مش متاح: ${curr.missing.join(', ')}`] : []),
     ],
   };
+}
+
+// مصدر الكميات حسب المستودع (ameen.stockSource):
+//   "auto"  — ms000 إذا موجود وفيه بيانات، وإلا من الفواتير
+//   "ms000" — جدول كميات المواد بالمستودعات
+//   "bills" — مجموع الفواتير المرحّلة: إدخال (+) وإخراج (-) لكل مادة بكل مستودع
+//   "none"  — بس الكمية الإجمالية من بطاقة المادة (mt000.Qty) بدون تفصيل مستودعات
+async function loadStock(db, a, t, ov) {
+  const mode = a.stockSource || 'auto';
+  const warnings = [];
+  if (mode === 'none') return { rows: [], map: null, missing: [], source: 'none', warnings };
+  if (mode === 'auto' || mode === 'ms000') {
+    const r = await readTable(db, 'stock', t.stock, ov.stock, { optional: true });
+    if (!r.missing.length && (r.rows.length || mode === 'ms000')) return { ...r, source: 'ms000', warnings };
+    if (mode === 'ms000') {
+      warnings.push(`جدول الكميات ${t.stock} مش متاح: ${r.missing.join(', ')} — الكمية من بطاقة المادة بس`);
+      return { rows: [], map: r.map, missing: r.missing, source: 'none', warnings };
+    }
+  }
+  if (!db.stockFromBills) {
+    warnings.push('حساب الكميات من الفواتير مش مدعوم بهالاتصال — الكمية من بطاقة المادة بس');
+    return { rows: [], map: null, missing: [], source: 'none', warnings };
+  }
+  try {
+    const rows = await db.stockFromBills({ items: t.billItems, bills: t.bills, types: t.billTypes, includeUnposted: !!a.includeUnposted });
+    return { rows, map: null, missing: [], source: 'bills', warnings };
+  } catch (e) {
+    warnings.push(`ما قدرت أحسب الكميات من الفواتير (${e.message}) — الكمية من بطاقة المادة بس`);
+    return { rows: [], map: null, missing: [], source: 'none', warnings };
+  }
 }
 
 // يحسب الكميات لمجموعة مستودعات محددة (مثلاً متجر بيبيع من مستودع واحد)

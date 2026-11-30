@@ -62,6 +62,31 @@ function makeTables() {
   };
 }
 
+// فواتير: A100 دخل 300 للمستودع 01 (منها 10 هدية)، طلع 60 من 01، دخل 30 للمستودع 02. فاتورة غير مرحّلة ما بتنحسب.
+function addBills(t) {
+  t.bt000 = { cols: ['GUID', 'Name', 'bIsInput', 'bIsOutput'], rows: [
+    { GUID: G(51), Name: 'مشتريات', bIsInput: true, bIsOutput: false },
+    { GUID: G(52), Name: 'مبيعات', bIsInput: false, bIsOutput: true },
+    { GUID: G(53), Name: 'عرض سعر', bIsInput: false, bIsOutput: false },
+  ] };
+  t.bu000 = { cols: ['GUID', 'TypeGUID', 'StoreGUID', 'IsPosted'], rows: [
+    { GUID: G(61), TypeGUID: G(51), StoreGUID: G(11), IsPosted: 1 },
+    { GUID: G(62), TypeGUID: G(52), StoreGUID: G(11), IsPosted: 1 },
+    { GUID: G(63), TypeGUID: G(51), StoreGUID: G(12), IsPosted: 1 },
+    { GUID: G(64), TypeGUID: G(52), StoreGUID: G(11), IsPosted: 0 },
+    { GUID: G(65), TypeGUID: G(53), StoreGUID: G(11), IsPosted: 1 },
+  ] };
+  t.bi000 = { cols: ['GUID', 'ParentGUID', 'MatGUID', 'StoreGUID', 'Qty', 'BonusQnt'], rows: [
+    { GUID: G(71), ParentGUID: G(61), MatGUID: G(41), StoreGUID: G(11), Qty: 290, BonusQnt: 10 },
+    { GUID: G(72), ParentGUID: G(62), MatGUID: G(41), StoreGUID: '00000000-0000-0000-0000-000000000000', Qty: 60, BonusQnt: 0 },
+    { GUID: G(73), ParentGUID: G(63), MatGUID: G(41), StoreGUID: G(12), Qty: 30, BonusQnt: 0 },
+    { GUID: G(74), ParentGUID: G(64), MatGUID: G(41), StoreGUID: G(11), Qty: 999, BonusQnt: 0 },
+    { GUID: G(75), ParentGUID: G(65), MatGUID: G(41), StoreGUID: G(11), Qty: 500, BonusQnt: 0 },
+    { GUID: G(76), ParentGUID: G(61), MatGUID: G(42), StoreGUID: G(11), Qty: 5, BonusQnt: 0 },
+  ] };
+  return t;
+}
+
 function fakeDb(tables = makeTables()) {
   return {
     tables,
@@ -70,8 +95,25 @@ function fakeDb(tables = makeTables()) {
       for (const c of cols) if (!tables[t].cols.includes(c)) throw new Error(`Invalid column ${c}`);
       return tables[t].rows.map((r) => Object.fromEntries(cols.map((c) => [c, r[c]])));
     },
+    // نفس منطق استعلام SQL الحقيقي بـ db.js
+    async stockFromBills({ includeUnposted = false } = {}) {
+      if (!tables.bi000 || !tables.bu000 || !tables.bt000) throw new Error("Invalid object name 'bi000'");
+      const bu = new Map(tables.bu000.rows.map((r) => [r.GUID, r]));
+      const bt = new Map(tables.bt000.rows.map((r) => [r.GUID, r]));
+      const out = new Map();
+      for (const bi of tables.bi000.rows) {
+        const b = bu.get(bi.ParentGUID);
+        const ty = b && bt.get(b.TypeGUID);
+        if (!ty || (!includeUnposted && !b.IsPosted)) continue;
+        const store = !bi.StoreGUID || bi.StoreGUID.startsWith('00000000-0000') ? b.StoreGUID : bi.StoreGUID;
+        const sign = ty.bIsInput ? 1 : ty.bIsOutput ? -1 : 0;
+        const k = bi.MatGUID + '|' + store;
+        out.set(k, { matGuid: bi.MatGUID, storeGuid: store, qty: (out.get(k)?.qty || 0) + (bi.Qty + bi.BonusQnt) * sign });
+      }
+      return [...out.values()];
+    },
     async close() {},
   };
 }
 
-module.exports = { makeTables, fakeDb, G };
+module.exports = { makeTables, addBills, fakeDb, G };
