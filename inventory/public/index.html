@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f766e">
+<title>جرد المحل</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <div class="brand"><img src="icon-192.png" alt=""><div><b>جرد المحل</b><small id="hdrInfo">—</small></div></div>
+  <div class="hdr-btns">
+    <button id="installBtn" class="chip" hidden>⬇ تثبيت</button>
+    <span id="net" class="dot" title="الاتصال"></span>
+    <button id="settingsBtn" class="icon" aria-label="الإعدادات">⚙</button>
+  </div>
+</header>
+
+<main>
+  <!-- شاشة المسح -->
+  <section id="scanView">
+    <div id="reader"></div>
+    <div class="row">
+      <button id="camBtn" class="btn primary big">📷 مسح باركود</button>
+    </div>
+    <form id="manualForm" class="row">
+      <input id="manualCode" inputmode="numeric" placeholder="أو اكتب الباركود / ابحث بالاسم" autocomplete="off">
+      <button class="btn">بحث</button>
+    </form>
+    <div id="suggest"></div>
+
+    <div id="itemCard" class="card" hidden>
+      <div class="lbl">المادة</div>
+      <div id="itemName" class="item-name"></div>
+      <div id="itemCode" class="item-code"></div>
+      <div class="lbl">عدد القطع</div>
+      <div class="qty">
+        <button type="button" id="minus" class="btn">−</button>
+        <input id="qty" type="number" inputmode="numeric" min="0" step="1">
+        <button type="button" id="plus" class="btn">+</button>
+      </div>
+      <div class="row">
+        <button id="saveBtn" class="btn primary big">✔ حفظ</button>
+        <button id="cancelBtn" class="btn">إلغاء</button>
+      </div>
+    </div>
+
+    <div class="list-head">
+      <b>آخر الإدخالات</b>
+      <span id="pending" class="chip"></span>
+      <button id="syncBtn" class="chip">مزامنة الآن</button>
+    </div>
+    <ul id="list"></ul>
+  </section>
+
+  <!-- الإعدادات -->
+  <section id="settingsView" hidden>
+    <div class="card">
+      <h3>الإعدادات</h3>
+      <label>اسم الموظف<input id="sEmployee" placeholder="مثال: أحمد"></label>
+      <label>الفرع / المحل<input id="sBranch" placeholder="مثال: الفرع الرئيسي"></label>
+      <label>رابط ربط غوغل شيت (Web App URL)
+        <input id="sUrl" dir="ltr" placeholder="https://script.google.com/macros/s/.../exec"></label>
+      <div class="row">
+        <button id="sSave" class="btn primary">حفظ وتحميل المواد</button>
+        <button id="sClose" class="btn">رجوع</button>
+      </div>
+      <p id="sStatus" class="muted"></p>
+      <div class="row">
+        <button id="shareBtn" class="btn">🔗 نسخ رابط جاهز للموظفين</button>
+      </div>
+      <p class="muted">الرابط الجاهز يحتوي على ربط الشيت، الموظف يفتحه ويكتب اسمه فقط.</p>
+      <p><a href="setup.html">📘 طريقة ربط ملف غوغل شيت (مرة واحدة)</a></p>
+    </div>
+  </section>
+</main>
+
+<div id="toast"></div>
+<audio id="beep" src="data:audio/wav;base64,UklGRl4AAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YToAAACAgICAgP///wAAAP///wAAAP///wAAAP///wAAAP///wAAAP///wAAAP///wAAAP///wAAAICAgA=="></audio>
+<script src="html5-qrcode.min.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

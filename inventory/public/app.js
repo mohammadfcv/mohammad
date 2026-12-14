@@ -1,0 +1,217 @@
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const LS = {
+    get: (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } },
+    set: (k, v) => localStorage.setItem(k, JSON.stringify(v)),
+  };
+
+  // ---- إعدادات من رابط جاهز: #s=<url>&b=<branch> ----
+  if (location.hash.length > 1) {
+    const h = new URLSearchParams(location.hash.slice(1));
+    const cfg = LS.get('cfg', {});
+    if (h.get('s')) cfg.url = h.get('s');
+    if (h.get('b')) cfg.branch = h.get('b');
+    LS.set('cfg', cfg);
+    history.replaceState(null, '', location.pathname);
+  }
+
+  let cfg = LS.get('cfg', { url: '', employee: '', branch: '' });
+  let products = LS.get('products', {});           // barcode -> name
+  let entries = LS.get('entries', []);             // {id,barcode,name,qty,time,synced}
+  let current = null;
+  let scanner = null;
+
+  const toast = (msg, ms = 2200) => {
+    const t = $('toast'); t.textContent = msg; t.classList.add('show');
+    clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), ms);
+  };
+  const beep = () => { try { $('beep').currentTime = 0; $('beep').play(); } catch {} if (navigator.vibrate) navigator.vibrate(80); };
+  const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+
+  function header() {
+    const n = Object.keys(products).length;
+    $('hdrInfo').textContent = `${cfg.employee || 'بدون اسم'} · ${cfg.branch || ''} · ${n} مادة`;
+  }
+
+  // ---- الإعدادات ----
+  function openSettings(msg) {
+    $('sEmployee').value = cfg.employee || '';
+    $('sBranch').value = cfg.branch || '';
+    $('sUrl').value = cfg.url || '';
+    $('sStatus').textContent = msg || '';
+    $('scanView').hidden = true; $('settingsView').hidden = false;
+    stopCam();
+  }
+  function closeSettings() { $('settingsView').hidden = true; $('scanView').hidden = false; }
+  $('settingsBtn').onclick = () => openSettings();
+  $('sClose').onclick = closeSettings;
+  $('sSave').onclick = async () => {
+    cfg = { employee: $('sEmployee').value.trim(), branch: $('sBranch').value.trim(), url: $('sUrl').value.trim() };
+    LS.set('cfg', cfg);
+    if (!cfg.employee) { $('sStatus').textContent = 'اكتب اسم الموظف'; return; }
+    if (!/^https:\/\/script\.google(usercontent)?\.com\//.test(cfg.url)) { $('sStatus').textContent = 'رابط الربط غير صحيح — راجع صفحة طريقة الربط'; return; }
+    $('sStatus').textContent = 'جاري تحميل المواد…';
+    const ok = await loadProducts();
+    header();
+    if (ok) { closeSettings(); toast('تم تحميل ' + Object.keys(products).length + ' مادة ✔'); sync(); }
+    else $('sStatus').textContent = 'تعذر الاتصال بالشيت. تأكد من النشر بصلاحية Anyone.';
+  };
+  $('shareBtn').onclick = async () => {
+    const url = $('sUrl').value.trim() || cfg.url;
+    if (!url) return toast('أدخل رابط الربط أولاً');
+    const b = $('sBranch').value.trim();
+    const link = location.origin + location.pathname + '#s=' + encodeURIComponent(url) + (b ? '&b=' + encodeURIComponent(b) : '');
+    try { await navigator.clipboard.writeText(link); toast('تم نسخ الرابط ✔'); }
+    catch { prompt('انسخ الرابط:', link); }
+    if (navigator.share) navigator.share({ title: 'جرد المحل', url: link }).catch(() => {});
+  };
+
+  async function loadProducts() {
+    if (!cfg.url) return false;
+    try {
+      const r = await fetch(cfg.url + (cfg.url.includes('?') ? '&' : '?') + 'action=products', { redirect: 'follow' });
+      const j = await r.json();
+      if (!j.ok) { toast(j.error || 'خطأ'); return false; }
+      products = {};
+      j.products.forEach(([c, n]) => { products[c] = n; });
+      LS.set('products', products);
+      return true;
+    } catch (e) { return false; }
+  }
+
+  // ---- البحث والمسح ----
+  function pick(code) {
+    code = String(code).trim();
+    if (!code) return;
+    const name = products[code];
+    current = { barcode: code, name: name || '' };
+    $('itemName').textContent = name || 'مادة غير موجودة في الدليل';
+    $('itemName').classList.toggle('unknown', !name);
+    $('itemCode').textContent = code;
+    $('qty').value = '';
+    $('itemCard').hidden = false;
+    $('suggest').innerHTML = '';
+    $('manualCode').value = '';
+    setTimeout(() => { $('qty').focus(); $('itemCard').scrollIntoView({ behavior: 'smooth', block: 'center' }); }, 50);
+  }
+
+  $('manualForm').onsubmit = (e) => {
+    e.preventDefault();
+    const v = $('manualCode').value.trim();
+    if (!v) return;
+    if (products[v] || /^\d{4,}$/.test(v)) return pick(v);
+    const first = $('suggest').querySelector('.s');
+    if (first) first.click(); else pick(v);
+  };
+  $('manualCode').oninput = () => {
+    const q = $('manualCode').value.trim().toLowerCase();
+    if (q.length < 2) { $('suggest').innerHTML = ''; return; }
+    const res = [];
+    for (const [c, n] of Object.entries(products)) {
+      if (c.includes(q) || n.toLowerCase().includes(q)) { res.push([c, n]); if (res.length >= 8) break; }
+    }
+    $('suggest').innerHTML = res.map(([c, n]) => `<div class="s" data-c="${esc(c)}">${esc(n)}<small>${esc(c)}</small></div>`).join('');
+  };
+  $('suggest').onclick = (e) => { const s = e.target.closest('.s'); if (s) pick(s.dataset.c); };
+
+  async function startCam() {
+    if (scanner) return stopCam();
+    $('camBtn').textContent = '⏹ إيقاف الكاميرا';
+    scanner = new Html5Qrcode('reader', {
+      formatsToSupport: [0, 2, 3, 4, 5, 8, 9, 10, 14, 15],
+      experimentalFeatures: { useBarCodeDetectorIfSupported: true },
+      verbose: false,
+    });
+    let busy = false;
+    try {
+      await scanner.start({ facingMode: 'environment' },
+        { fps: 12, qrbox: (w, h) => ({ width: Math.floor(w * 0.85), height: Math.floor(Math.min(h * 0.5, w * 0.45)) }) },
+        (text) => { if (busy) return; busy = true; beep(); stopCam(); pick(text); },
+        () => {});
+    } catch (e) {
+      toast('لا يمكن فتح الكاميرا — اسمح بالوصول للكاميرا', 3500);
+      scanner = null; $('camBtn').textContent = '📷 مسح باركود';
+    }
+  }
+  async function stopCam() {
+    const s = scanner; scanner = null;
+    $('camBtn').textContent = '📷 مسح باركود';
+    if (s) { try { await s.stop(); s.clear(); } catch {} }
+  }
+  $('camBtn').onclick = startCam;
+
+  // ---- الكمية والحفظ ----
+  $('plus').onclick = () => { $('qty').value = (parseInt($('qty').value) || 0) + 1; };
+  $('minus').onclick = () => { $('qty').value = Math.max(0, (parseInt($('qty').value) || 0) - 1); };
+  $('cancelBtn').onclick = () => { current = null; $('itemCard').hidden = true; };
+  $('qty').onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); $('saveBtn').click(); } };
+  $('saveBtn').onclick = () => {
+    if (!current) return;
+    const q = $('qty').value.trim();
+    if (q === '' || isNaN(+q) || +q < 0) { toast('اكتب عدد القطع'); $('qty').focus(); return; }
+    if (!cfg.employee) { openSettings('اكتب اسم الموظف أولاً'); return; }
+    entries.unshift({ id: uid(), barcode: current.barcode, name: current.name, qty: +q, time: new Date().toISOString(), synced: false });
+    entries = entries.slice(0, 500);
+    LS.set('entries', entries);
+    current = null; $('itemCard').hidden = true;
+    render(); toast('تم الحفظ ✔'); sync();
+    setTimeout(startCam, 400); // جاهز للمادة التالية
+  };
+
+  // ---- القائمة والمزامنة ----
+  function render() {
+    const pend = entries.filter((e) => !e.synced).length;
+    $('pending').textContent = pend ? `${pend} بانتظار الإرسال` : '';
+    $('list').innerHTML = entries.slice(0, 60).map((e) => `
+      <li><div class="n">${esc(e.name || 'غير معرفة')}<small>${esc(e.barcode)} · ${new Date(e.time).toLocaleTimeString('ar', { hour: '2-digit', minute: '2-digit' })}</small></div>
+      <div class="q">${e.qty}</div><span class="st">${e.synced ? '☁✔' : '⏳'}</span>
+      ${e.synced ? '' : `<button class="del" data-id="${e.id}" aria-label="حذف">✕</button>`}</li>`).join('')
+      || '<li class="muted">لا يوجد إدخالات بعد — امسح أول مادة</li>';
+  }
+  $('list').onclick = (e) => {
+    const b = e.target.closest('.del'); if (!b) return;
+    if (!confirm('حذف هذا الإدخال؟')) return;
+    entries = entries.filter((x) => x.id !== b.dataset.id); LS.set('entries', entries); render();
+  };
+
+  let syncing = false;
+  async function sync() {
+    if (syncing || !cfg.url) return;
+    const batch = entries.filter((e) => !e.synced).slice(0, 100);
+    if (!batch.length) return;
+    syncing = true;
+    try {
+      const r = await fetch(cfg.url, {
+        method: 'POST', redirect: 'follow',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({ employee: cfg.employee, branch: cfg.branch, entries: batch }),
+      });
+      const j = await r.json();
+      if (j.ok) {
+        const ids = new Set(j.saved);
+        entries.forEach((e) => { if (ids.has(e.id)) e.synced = true; });
+        LS.set('entries', entries); setNet(true);
+      } else toast('خطأ من الشيت: ' + (j.error || ''));
+    } catch (e) { setNet(false); }
+    syncing = false; render();
+    if (entries.some((e) => !e.synced) && navigator.onLine) setTimeout(sync, 15000);
+  }
+  $('syncBtn').onclick = async () => { await sync(); await loadProducts(); header(); toast('تمت المزامنة'); };
+
+  function setNet(on) { $('net').className = 'dot ' + (on ? 'on' : 'off'); }
+  addEventListener('online', () => { setNet(true); sync(); });
+  addEventListener('offline', () => setNet(false));
+  setInterval(sync, 30000);
+
+  // ---- التثبيت كتطبيق ----
+  let deferred;
+  addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); deferred = e; $('installBtn').hidden = false; });
+  $('installBtn').onclick = async () => { if (!deferred) return; deferred.prompt(); await deferred.userChoice; deferred = null; $('installBtn').hidden = true; };
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
+
+  // ---- البدء ----
+  header(); render(); setNet(navigator.onLine);
+  if (!cfg.url || !cfg.employee) openSettings(cfg.url ? 'اكتب اسمك ثم اضغط حفظ' : 'أدخل رابط ربط غوغل شيت واسم الموظف');
+  else { loadProducts().then(header); sync(); }
+})();
