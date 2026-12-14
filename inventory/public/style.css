@@ -61,3 +61,4 @@ ul.mini li small{display:block;color:var(--m);font-size:12px}
 .card h3 .chip{float:left}
 a.btn{display:block}
 .card.warn{background:#fff7ed;border:1px solid #fed7aa}.card.warn ol{padding-right:18px;margin:8px 0;font-size:15px}
+.modal{position:fixed;inset:0;background:rgba(15,23,42,.55);display:flex;align-items:center;justify-content:center;z-index:20;padding:20px}.modal[hidden]{display:none}.modal-box{background:#fff;border-radius:20px;padding:22px;max-width:380px;width:100%;text-align:center}.modal-box h3{margin:6px 0}

@@ -54,7 +54,7 @@
     $('sStatus').textContent = 'جاري تحميل المواد…';
     const ok = await loadProducts();
     header();
-    if (ok) { closeSettings(); toast('تم تحميل ' + Object.keys(products).length + ' مادة ✔'); sync(); }
+    if (ok) { closeSettings(); toast('تم تحميل ' + Object.keys(products).length + ' مادة ✔'); sync(); askCamera(); }
     else { closeSettings(); toast('تم الحفظ — سيتم تحميل المواد عند توفر النت'); }
   };
   $('wCreate').onclick = async () => {
@@ -177,6 +177,28 @@
   }
   $('camBtn').onclick = startCam;
 
+  // ---- طلب إذن الكاميرا عند فتح البرنامج ----
+  async function camState() {
+    try { return (await navigator.permissions.query({ name: 'camera' })).state; } catch { return 'unknown'; }
+  }
+  async function askCamera() {
+    if (!navigator.mediaDevices) return;
+    const st = await camState();
+    if (st === 'granted') return;
+    if (st === 'denied') { camHelp({ name: 'NotAllowedError' }); return; }
+    if (LS.get('camLater', 0) > Date.now() - 6 * 36e5) return; // ضغط "لاحقاً" خلال آخر 6 ساعات
+    $('camAsk').hidden = false;
+  }
+  $('camYes').onclick = async () => {
+    $('camAsk').hidden = true;
+    try {
+      const st = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } } });
+      st.getTracks().forEach((t) => t.stop());
+      toast('تم السماح بالكاميرا ✔'); $('camHelp').hidden = true;
+    } catch (e) { camHelp(e); }
+  };
+  $('camNo').onclick = () => { $('camAsk').hidden = true; LS.set('camLater', Date.now()); };
+
   // ---- الكمية والحفظ ----
   $('plus').onclick = () => { $('qty').value = (parseInt($('qty').value) || 0) + 1; };
   $('minus').onclick = () => { $('qty').value = Math.max(0, (parseInt($('qty').value) || 0) - 1); };
@@ -249,5 +271,5 @@
   header(); render(); setNet(navigator.onLine);
   if (!cfg.store) show('welcomeView');
   else if (!cfg.employee) openSettings('اكتب اسمك ثم اضغط حفظ');
-  else { loadProducts().then(header); sync(); }
+  else { loadProducts().then(header); sync(); askCamera(); }
 })();
