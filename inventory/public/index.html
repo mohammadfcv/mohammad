@@ -31,16 +31,8 @@
     <div class="row">
       <button id="photoBtn" class="btn">📸 صوّر الباركود</button>
     </div>
+    <button id="liveRetry" class="chip" hidden>🔄 جرّب الكاميرا المباشرة</button>
     <input type="file" id="photoInput" accept="image/*" capture="environment" hidden>
-    <div id="camHelp" class="card warn" hidden>
-      <b id="camHelpMsg"></b>
-      <ol>
-        <li>اضغط على الأيقونة جنب الرابط فوق (يسار العنوان) ← <b>الأذونات</b> ← <b>الكاميرا</b> ← <b>سماح</b>.</li>
-        <li>إذا ما في: إعدادات الموبايل ← التطبيقات ← <b>Chrome</b> ← الأذونات ← <b>الكاميرا</b> ← سماح.</li>
-        <li>ارجع للصفحة وحدّثها واضغط <b>مسح باركود</b>.</li>
-      </ol>
-      <p class="muted">أو استخدم زر <b>📸 صوّر الباركود</b> — بيشتغل بدون أي إذن.</p>
-    </div>
     <form id="manualForm" class="row">
       <input id="manualCode" inputmode="numeric" placeholder="أو اكتب الباركود / ابحث بالاسم" autocomplete="off">
       <button class="btn">بحث</button>
@@ -100,20 +92,20 @@
 
 <div id="camAsk" class="modal" hidden>
   <div class="modal-box">
-    <div style="font-size:46px">📷</div>
-    <h3>السماح باستخدام الكاميرا؟</h3>
-    <p id="camAskTxt" class="muted">البرنامج بحاجة للكاميرا ليمسح الباركود. اضغط <b>موافق</b>، وبعدها اختار <b>"سماح"</b> بالنافذة اللي بتطلع.</p>
-    <div id="camBlocked" hidden>
-      <p style="color:#dc2626;font-weight:700">الكاميرا محظورة بالمتصفح — لازم تفتحها مرة وحدة:</p>
+    <div style="font-size:46px">📸</div>
+    <h3>رح نستخدم كاميرا الموبايل</h3>
+    <p class="muted">المتصفح ما سمح بالكاميرا المباشرة، فالبرنامج تحوّل تلقائياً لكاميرا الموبايل العادية:
+      اضغط <b>مسح باركود</b> ← صوّر الباركود ← اضغط ✔ — وبيتقرا لحالو. <b>ما بيحتاج أي إذن.</b></p>
+    <button id="camOpenPhoto" class="btn primary big" style="width:100%">📸 افتح الكاميرا</button>
+    <button id="camNo" class="btn" style="width:100%;margin-top:8px">تمام</button>
+    <details style="margin-top:12px;text-align:right"><summary class="muted">بدي الكاميرا المباشرة (اختياري)</summary>
       <ol class="steps">
-        <li>اضغط على الأيقونة <b>جنب الرابط</b> فوق (يسار <span dir="ltr">jard.almaloumatiya…</span>).</li>
-        <li>اختار <b>الأذونات</b> ← <b>الكاميرا</b> ← <b>سماح</b>.<br>أو اضغط <b>إعادة ضبط الأذونات</b>.</li>
-        <li>إذا ما في: إعدادات الموبايل ← التطبيقات ← <b>Chrome</b> ← الأذونات ← <b>الكاميرا</b> ← سماح.</li>
-        <li>ارجع هون واضغط <b>موافق</b>.</li>
+        <li>إعدادات الموبايل ← <b>التطبيقات</b> ← <b>Chrome</b> ← <b>الأذونات</b> ← <b>الكاميرا</b> ← <b>السماح أثناء استخدام التطبيق</b>.</li>
+        <li>إذا ثبّتت البرنامج على الشاشة: نفس الشي لتطبيق <b>جرد</b> بالتطبيقات.</li>
+        <li>سكّر كروم تماماً وارجع افتح البرنامج ← ⚙ ← <b>جرّب الكاميرا المباشرة</b>.</li>
       </ol>
-    </div>
-    <button id="camYes" class="btn primary big" style="width:100%">✔ موافق</button>
-    <button id="camNo" class="btn" style="width:100%;margin-top:8px">لاحقاً</button>
+      <p id="camErr" class="muted" dir="ltr" style="text-align:right"></p>
+    </details>
   </div>
 </div>
 <div id="toast"></div>
