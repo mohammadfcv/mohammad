@@ -5,12 +5,20 @@
  *   Execute as: Me   |   Who has access: Anyone
  */
 
+// إذا فتحت الكود من script.google.com (وليس من داخل الشيت):
+// الصق هنا معرّف ملف الشيت = الجزء من رابط الشيت بين /d/ و /edit
+var SHEET_ID = '';
+
 var PRODUCTS_SHEET = 'المواد';
 var COUNT_SHEET = 'الجرد';
 var SUMMARY_SHEET = 'الملخص';
 
+function ss_() {
+  return SHEET_ID ? SpreadsheetApp.openById(SHEET_ID) : SpreadsheetApp.getActiveSpreadsheet();
+}
+
 function setup() {
-  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var ss = ss_();
   var p = ss.getSheetByName(PRODUCTS_SHEET) || ss.insertSheet(PRODUCTS_SHEET);
   if (p.getLastRow() === 0) {
     p.appendRow(['الباركود', 'اسم المادة']);
@@ -38,7 +46,7 @@ function json_(obj) {
 
 function doGet(e) {
   var action = (e && e.parameter && e.parameter.action) || 'products';
-  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var ss = ss_();
   if (action === 'ping') return json_({ ok: true, name: ss.getName() });
   var sh = ss.getSheetByName(PRODUCTS_SHEET);
   if (!sh) return json_({ ok: false, error: 'لا توجد ورقة باسم ' + PRODUCTS_SHEET });
@@ -58,7 +66,7 @@ function doPost(e) {
   try {
     var body = JSON.parse(e.postData.contents);
     var entries = body.entries || [];
-    var ss = SpreadsheetApp.getActiveSpreadsheet();
+    var ss = ss_();
     var sh = ss.getSheetByName(COUNT_SHEET);
     if (!sh) { setup(); sh = ss.getSheetByName(COUNT_SHEET); }
 
