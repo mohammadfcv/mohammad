@@ -58,24 +58,29 @@
     <ul id="list"></ul>
   </section>
 
+  <!-- البداية -->
+  <section id="welcomeView" hidden>
+    <div class="card">
+      <h3>أهلاً 👋</h3>
+      <p class="muted">إذا كنت موظف: افتح الرابط اللي بعتلك ياه صاحب المحل.</p>
+      <p>إذا كنت صاحب المحل، ابدأ جرد جديد:</p>
+      <label>اسم المحل<input id="wName" placeholder="مثال: ماركت السلام"></label>
+      <button id="wCreate" class="btn primary big" style="width:100%">➕ إنشاء جرد جديد</button>
+    </div>
+  </section>
+
   <!-- الإعدادات -->
   <section id="settingsView" hidden>
     <div class="card">
-      <h3>الإعدادات</h3>
+      <h3>بيانات الموظف</h3>
       <label>اسم الموظف<input id="sEmployee" placeholder="مثال: أحمد"></label>
-      <label>الفرع / المحل<input id="sBranch" placeholder="مثال: الفرع الرئيسي"></label>
-      <label>رابط ربط غوغل شيت (Web App URL)
-        <input id="sUrl" dir="ltr" placeholder="https://script.google.com/macros/s/.../exec"></label>
+      <label>الفرع / القسم (اختياري)<input id="sBranch" placeholder="مثال: المستودع"></label>
       <div class="row">
-        <button id="sSave" class="btn primary">حفظ وتحميل المواد</button>
+        <button id="sSave" class="btn primary">حفظ</button>
         <button id="sClose" class="btn">رجوع</button>
       </div>
       <p id="sStatus" class="muted"></p>
-      <div class="row">
-        <button id="shareBtn" class="btn">🔗 نسخ رابط جاهز للموظفين</button>
-      </div>
-      <p class="muted">الرابط الجاهز يحتوي على ربط الشيت، الموظف يفتحه ويكتب اسمه فقط.</p>
-      <p><a href="setup.html">📘 طريقة ربط ملف غوغل شيت (مرة واحدة)</a></p>
+      <p id="adminLink" hidden><a href="admin.html" class="btn" style="display:block;text-align:center;text-decoration:none">🛠 لوحة الإدارة (لصاحب المحل)</a></p>
     </div>
   </section>
 </main>

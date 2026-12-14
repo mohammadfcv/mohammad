@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f766e">
+<title>لوحة الإدارة — جرد المحل</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <div class="brand"><img src="icon-192.png" alt=""><div><b>لوحة الإدارة</b><small id="storeName">—</small></div></div>
+  <a href="./" class="chip">📷 شاشة المسح</a>
+</header>
+<main>
+  <div id="noAdmin" class="card" hidden>
+    <h3>ما في صلاحية إدارة على هالجهاز</h3>
+    <p class="muted">افتح "رابط الإدارة" اللي حفظته، أو أنشئ جرد جديد من الصفحة الرئيسية.</p>
+    <a href="./" class="btn primary" style="display:block;text-align:center;text-decoration:none">الصفحة الرئيسية</a>
+  </div>
+
+  <div id="panel" hidden>
+    <div class="stats">
+      <div><b id="stP">0</b><small>مادة بالدليل</small></div>
+      <div><b id="stI">0</b><small>مادة معدودة</small></div>
+      <div><b id="stQ">0</b><small>مجموع القطع</small></div>
+    </div>
+
+    <div class="card">
+      <h3>1️⃣ دليل المواد</h3>
+      <p class="muted">ارفع ملف Excel أو CSV فيه عمود الباركود وعمود اسم المادة.</p>
+      <input type="file" id="file" accept=".xlsx,.xls,.csv,.txt" hidden>
+      <button id="fileBtn" class="btn primary" style="width:100%">📂 اختيار ملف المواد</button>
+      <details style="margin-top:10px"><summary class="muted">أو الصق المواد كنص</summary>
+        <p class="muted">كل مادة بسطر: الباركود ثم فاصلة ثم الاسم</p>
+        <textarea id="paste" rows="6" placeholder="6281234567890, بيبسي 330 مل"></textarea>
+        <button id="pasteBtn" class="btn" style="width:100%">قراءة النص</button>
+      </details>
+      <div id="preview" hidden>
+        <p id="prevInfo"></p>
+        <ul id="prevList" class="mini"></ul>
+        <label class="chk"><input type="checkbox" id="replace" checked> استبدال الدليل القديم بالكامل</label>
+        <button id="uploadBtn" class="btn primary" style="width:100%">⬆ رفع المواد</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>2️⃣ رابط الموظفين</h3>
+      <p class="muted">ابعته للموظفين — يفتحونه، يكتبون أسماءهم، ويبلشوا المسح.</p>
+      <div class="linkbox" id="empLink"></div>
+      <div class="row">
+        <button id="waEmp" class="btn primary">واتساب</button>
+        <button id="copyEmp" class="btn">نسخ</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>3️⃣ الربط مع غوغل شيت</h3>
+      <ol class="muted">
+        <li>افتح تطبيق <b>Google Sheets</b> واعمل ملف جديد (أو افتح ملفك).</li>
+        <li>اضغط <b>نسخ</b> تحت، ثم اضغط مرتين على الخانة <b>A1</b> والصق واضغط ✔.</li>
+        <li>البيانات بتطلع لحالها وبتتحدّث تلقائياً.</li>
+      </ol>
+      <p><b>كل الإدخالات</b> (وقت، باركود، مادة، عدد، موظف):</p>
+      <div class="linkbox" id="fRows" dir="ltr"></div>
+      <button class="btn copyF" data-f="fRows" style="width:100%">📋 نسخ المعادلة</button>
+      <p><b>الملخص</b> (مجموع كل مادة):</p>
+      <div class="linkbox" id="fSum" dir="ltr"></div>
+      <button class="btn copyF" data-f="fSum" style="width:100%">📋 نسخ المعادلة</button>
+      <p class="muted">💡 حط كل معادلة بورقة (Sheet) لحالها. غوغل بيحدّث البيانات كل فترة وعند فتح الملف.</p>
+      <div class="row">
+        <a id="dlRows" class="btn" style="text-align:center;text-decoration:none">⬇ تنزيل الإدخالات</a>
+        <a id="dlSum" class="btn" style="text-align:center;text-decoration:none">⬇ تنزيل الملخص</a>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>آخر الإدخالات <button id="refresh" class="chip">تحديث</button></h3>
+      <div id="emps" class="muted"></div>
+      <ul id="recent" class="mini"></ul>
+    </div>
+
+    <div class="card">
+      <h3>🔐 رابط الإدارة</h3>
+      <p class="muted">احفظه عندك (مثلاً ابعته لحالك على واتساب). بيلزمك إذا غيّرت موبايلك. <b>لا تعطيه للموظفين.</b></p>
+      <button id="copyAdmin" class="btn" style="width:100%">نسخ رابط الإدارة</button>
+      <label style="margin-top:14px">اسم المحل<input id="rename"></label>
+      <button id="renameBtn" class="btn" style="width:100%">حفظ الاسم</button>
+      <button id="clearBtn" class="btn danger" style="width:100%;margin-top:14px">🗑 مسح كل الإدخالات (بدء جرد جديد)</button>
+    </div>
+  </div>
+</main>
+<div id="toast"></div>
+<script src="xlsx.mini.min.js"></script>
+<script src="admin.js"></script>
+</body>
+</html>

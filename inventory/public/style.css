@@ -48,3 +48,15 @@ header .chip{background:#fff;color:var(--p);border:0;font-weight:700}
 #toast.show{opacity:1}
 pre{background:#0f172a;color:#e2e8f0;padding:12px;border-radius:12px;overflow:auto;direction:ltr;text-align:left;font-size:12px;max-height:320px}
 ol li{margin:8px 0;line-height:1.6}
+.stats{display:flex;gap:8px;margin:6px 0}
+.stats div{flex:1;background:#fff;border-radius:14px;padding:12px 6px;text-align:center;box-shadow:0 1px 3px rgba(0,0,0,.08)}
+.stats b{display:block;font-size:24px;color:var(--p)}.stats small{color:var(--m);font-size:12px}
+.linkbox{background:#f1f5f4;border:1px dashed var(--b);border-radius:10px;padding:10px;font-family:monospace;font-size:12px;word-break:break-all;direction:ltr;text-align:left;margin:6px 0}
+textarea{width:100%;border:1px solid var(--b);border-radius:12px;padding:10px;font:inherit;font-size:15px}
+ul.mini{list-style:none;padding:0;margin:6px 0}
+ul.mini li{display:flex;justify-content:space-between;gap:8px;padding:8px 4px;border-bottom:1px solid #eef2f1}
+ul.mini li small{display:block;color:var(--m);font-size:12px}
+.chk{display:flex;gap:8px;align-items:center;color:var(--t)}.chk input{width:auto;margin:0}
+.btn.danger{color:var(--r);border-color:#fecaca}
+.card h3 .chip{float:left}
+a.btn{display:block}
