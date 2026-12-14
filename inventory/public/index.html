@@ -102,7 +102,16 @@
   <div class="modal-box">
     <div style="font-size:46px">📷</div>
     <h3>السماح باستخدام الكاميرا؟</h3>
-    <p class="muted">البرنامج بحاجة للكاميرا ليمسح الباركود. اضغط <b>موافق</b>، وبعدها اختار <b>"سماح"</b> بالنافذة اللي بتطلع.</p>
+    <p id="camAskTxt" class="muted">البرنامج بحاجة للكاميرا ليمسح الباركود. اضغط <b>موافق</b>، وبعدها اختار <b>"سماح"</b> بالنافذة اللي بتطلع.</p>
+    <div id="camBlocked" hidden>
+      <p style="color:#dc2626;font-weight:700">الكاميرا محظورة بالمتصفح — لازم تفتحها مرة وحدة:</p>
+      <ol class="steps">
+        <li>اضغط على الأيقونة <b>جنب الرابط</b> فوق (يسار <span dir="ltr">jard.almaloumatiya…</span>).</li>
+        <li>اختار <b>الأذونات</b> ← <b>الكاميرا</b> ← <b>سماح</b>.<br>أو اضغط <b>إعادة ضبط الأذونات</b>.</li>
+        <li>إذا ما في: إعدادات الموبايل ← التطبيقات ← <b>Chrome</b> ← الأذونات ← <b>الكاميرا</b> ← سماح.</li>
+        <li>ارجع هون واضغط <b>موافق</b>.</li>
+      </ol>
+    </div>
     <button id="camYes" class="btn primary big" style="width:100%">✔ موافق</button>
     <button id="camNo" class="btn" style="width:100%;margin-top:8px">لاحقاً</button>
   </div>

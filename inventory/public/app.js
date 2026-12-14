@@ -131,6 +131,7 @@
     else if (/NotFound|DevicesNotFound/i.test(name)) msg = 'ما لقينا كاميرا بالجهاز.';
     else if (/NotReadable|TrackStart|Could not start/i.test(name)) msg = 'الكاميرا مستخدمة من تطبيق تاني — سكّر التطبيقات التانية وجرب.';
     else msg = 'تعذر فتح الكاميرا.';
+    if (/NotAllowed|Permission|denied/i.test(name)) { showCamAsk(true); return; }
     $('camHelpMsg').textContent = msg + (name ? ' (' + name + ')' : '');
     $('camHelp').hidden = false;
   }
@@ -175,27 +176,36 @@
     $('camBtn').textContent = '📷 مسح باركود';
     if (s) { try { await s.stop(); s.clear(); } catch {} }
   }
-  $('camBtn').onclick = startCam;
+  $('camBtn').onclick = async () => { if (scanner) return stopCam(); if ((await camState()) === 'denied') return showCamAsk(true); startCam(); };
 
   // ---- طلب إذن الكاميرا عند فتح البرنامج ----
   async function camState() {
     try { return (await navigator.permissions.query({ name: 'camera' })).state; } catch { return 'unknown'; }
   }
-  async function askCamera() {
+  async function askCamera(force) {
     if (!navigator.mediaDevices) return;
     const st = await camState();
-    if (st === 'granted') return;
-    if (st === 'denied') { camHelp({ name: 'NotAllowedError' }); return; }
-    if (LS.get('camLater', 0) > Date.now() - 6 * 36e5) return; // ضغط "لاحقاً" خلال آخر 6 ساعات
+    if (st === 'granted') return true;
+    if (!force && LS.get('camLater', 0) > Date.now() - 36e5) return; // "لاحقاً" خلال آخر ساعة
+    showCamAsk(st === 'denied');
+    return false;
+  }
+  function showCamAsk(blocked) {
+    $('camBlocked').hidden = !blocked;
+    $('camAskTxt').hidden = blocked;
     $('camAsk').hidden = false;
   }
   $('camYes').onclick = async () => {
-    $('camAsk').hidden = true;
     try {
       const st = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } } });
       st.getTracks().forEach((t) => t.stop());
-      toast('تم السماح بالكاميرا ✔'); $('camHelp').hidden = true;
-    } catch (e) { camHelp(e); }
+      $('camAsk').hidden = true; $('camHelp').hidden = true;
+      toast('تم السماح بالكاميرا ✔'); startCam();
+    } catch (e) {
+      // ما زالت محظورة: نعرض خطوات الفتح داخل نفس الرسالة
+      showCamAsk(true);
+      toast('الكاميرا لسا محظورة — اتبع الخطوات', 3000);
+    }
   };
   $('camNo').onclick = () => { $('camAsk').hidden = true; LS.set('camLater', Date.now()); };
 
@@ -271,5 +281,5 @@
   header(); render(); setNet(navigator.onLine);
   if (!cfg.store) show('welcomeView');
   else if (!cfg.employee) openSettings('اكتب اسمك ثم اضغط حفظ');
-  else { loadProducts().then(header); sync(); askCamera(); }
+  else { loadProducts().then(header); sync(); setTimeout(() => askCamera(true), 600); }
 })();
