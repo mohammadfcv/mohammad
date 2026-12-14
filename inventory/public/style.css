@@ -60,3 +60,4 @@ ul.mini li small{display:block;color:var(--m);font-size:12px}
 .btn.danger{color:var(--r);border-color:#fecaca}
 .card h3 .chip{float:left}
 a.btn{display:block}
+.card.warn{background:#fff7ed;border:1px solid #fed7aa}.card.warn ol{padding-right:18px;margin:8px 0;font-size:15px}

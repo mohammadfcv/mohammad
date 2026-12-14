@@ -118,25 +118,58 @@
   };
   $('suggest').onclick = (e) => { const s = e.target.closest('.s'); if (s) pick(s.dataset.c); };
 
+  const newScanner = () => new Html5Qrcode('reader', {
+    formatsToSupport: [0, 2, 3, 4, 5, 8, 9, 10, 14, 15],
+    experimentalFeatures: { useBarCodeDetectorIfSupported: true },
+    verbose: false,
+  });
+  function camHelp(err) {
+    const name = (err && (err.name || err.message || String(err))) || '';
+    let msg;
+    if (!window.isSecureContext || !navigator.mediaDevices) msg = 'المتصفح لا يدعم الكاميرا هنا — افتح الرابط بمتصفح كروم.';
+    else if (/NotAllowed|Permission|denied/i.test(name)) msg = 'الكاميرا محظورة لهذا الموقع.';
+    else if (/NotFound|DevicesNotFound/i.test(name)) msg = 'ما لقينا كاميرا بالجهاز.';
+    else if (/NotReadable|TrackStart|Could not start/i.test(name)) msg = 'الكاميرا مستخدمة من تطبيق تاني — سكّر التطبيقات التانية وجرب.';
+    else msg = 'تعذر فتح الكاميرا.';
+    $('camHelpMsg').textContent = msg + (name ? ' (' + name + ')' : '');
+    $('camHelp').hidden = false;
+  }
   async function startCam() {
     if (scanner) return stopCam();
+    $('camHelp').hidden = true;
     $('camBtn').textContent = '⏹ إيقاف الكاميرا';
-    scanner = new Html5Qrcode('reader', {
-      formatsToSupport: [0, 2, 3, 4, 5, 8, 9, 10, 14, 15],
-      experimentalFeatures: { useBarCodeDetectorIfSupported: true },
-      verbose: false,
-    });
-    let busy = false;
+    let busy = false, lastErr;
+    const onScan = (text) => { if (busy) return; busy = true; beep(); stopCam(); pick(text); };
+    const conf = { fps: 12, qrbox: (w, h) => ({ width: Math.max(50, Math.floor(w * 0.85)), height: Math.max(50, Math.floor(Math.min(h * 0.5, w * 0.45))) }) };
+    // نطلب الإذن مباشرة أولاً حتى تظهر نافذة السماح
     try {
-      await scanner.start({ facingMode: 'environment' },
-        { fps: 12, qrbox: (w, h) => ({ width: Math.floor(w * 0.85), height: Math.floor(Math.min(h * 0.5, w * 0.45)) }) },
-        (text) => { if (busy) return; busy = true; beep(); stopCam(); pick(text); },
-        () => {});
-    } catch (e) {
-      toast('لا يمكن فتح الكاميرا — اسمح بالوصول للكاميرا', 3500);
-      scanner = null; $('camBtn').textContent = '📷 مسح باركود';
+      const st = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } } });
+      st.getTracks().forEach((t) => t.stop());
+    } catch (e) { lastErr = e; if (/NotAllowed|Permission|denied|NotFound/i.test(e.name || '')) { scanner = null; $('camBtn').textContent = '📷 مسح باركود'; return camHelp(e); } }
+    // محاولات متتالية: الكاميرا الخلفية، ثم أي كاميرا، ثم أول كاميرا من القائمة
+    const tries = [{ facingMode: 'environment' }, { facingMode: 'user' }];
+    try { const cams = await Html5Qrcode.getCameras(); if (cams.length) tries.push(cams[cams.length - 1].id, cams[0].id); } catch {}
+    for (const t of tries) {
+      if (!$('camBtn').textContent.includes('إيقاف')) return;
+      scanner = newScanner();
+      try { await scanner.start(t, conf, onScan, () => {}); return; }
+      catch (e) { lastErr = e; try { scanner.clear(); } catch {} scanner = null; }
     }
+    $('camBtn').textContent = '📷 مسح باركود';
+    camHelp(lastErr);
   }
+  // بديل: تصوير الباركود بكاميرا الموبايل العادية (بدون إذن من الموقع)
+  $('photoBtn').onclick = () => $('photoInput').click();
+  $('photoInput').onchange = async () => {
+    const f = $('photoInput').files[0]; if (!f) return;
+    toast('جاري قراءة الباركود…');
+    await stopCam();
+    const sc = newScanner();
+    try { const text = await sc.scanFile(f, false); beep(); pick(text); }
+    catch { toast('ما قدرت أقرأ الباركود — قرّب الكاميرا وخلي الباركود واضح', 3500); }
+    try { sc.clear(); } catch {}
+    $('photoInput').value = '';
+  };
   async function stopCam() {
     const s = scanner; scanner = null;
     $('camBtn').textContent = '📷 مسح باركود';

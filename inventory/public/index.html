@@ -28,6 +28,19 @@
     <div class="row">
       <button id="camBtn" class="btn primary big">📷 مسح باركود</button>
     </div>
+    <div class="row">
+      <button id="photoBtn" class="btn">📸 صوّر الباركود</button>
+    </div>
+    <input type="file" id="photoInput" accept="image/*" capture="environment" hidden>
+    <div id="camHelp" class="card warn" hidden>
+      <b id="camHelpMsg"></b>
+      <ol>
+        <li>اضغط على الأيقونة جنب الرابط فوق (يسار العنوان) ← <b>الأذونات</b> ← <b>الكاميرا</b> ← <b>سماح</b>.</li>
+        <li>إذا ما في: إعدادات الموبايل ← التطبيقات ← <b>Chrome</b> ← الأذونات ← <b>الكاميرا</b> ← سماح.</li>
+        <li>ارجع للصفحة وحدّثها واضغط <b>مسح باركود</b>.</li>
+      </ol>
+      <p class="muted">أو استخدم زر <b>📸 صوّر الباركود</b> — بيشتغل بدون أي إذن.</p>
+    </div>
     <form id="manualForm" class="row">
       <input id="manualCode" inputmode="numeric" placeholder="أو اكتب الباركود / ابحث بالاسم" autocomplete="off">
       <button class="btn">بحث</button>
