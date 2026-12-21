@@ -30,6 +30,7 @@ CREATE TABLE IF NOT EXISTS opportunities (
   owner_note TEXT,
   deliverable TEXT,
   submit_result TEXT,
+  bid_id TEXT,
   UNIQUE(source, external_id)
 );
 CREATE INDEX IF NOT EXISTS idx_opp_status ON opportunities(status, fit_score);

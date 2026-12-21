@@ -1,5 +1,6 @@
 import { ask, NoKeyError, StopShift, Unsupported, engineName } from "./claude.js";
 import * as sources from "./sources.js";
+import * as freelancer from "./freelancer.js";
 
 // ---------------------------------------------------------------- the team
 export const TEAM = {
@@ -24,6 +25,11 @@ export const DEFAULT_SETTINGS = {
   min_fit_score: "70",
   signature: "",
   apply_from_email: "",
+  // Fully automatic: the CEO submits on his own when a bid clearly meets these bars.
+  auto_submit: "on",
+  auto_min_fit: "80",
+  auto_min_win: "20",
+  auto_daily_cap: "5",
 };
 
 export async function getSettings(env) {
@@ -268,6 +274,7 @@ Then produce the corrected final version. ${ETHICS}`,
         `UPDATE opportunities SET status='awaiting_decision', proposal=?, review=?, ceo_note=?, updated_at=datetime('now') WHERE id=?`
       ).bind(review.final_proposal, JSON.stringify(review), ceo, o.id).run();
       await say(env, "ceo", `📋 بند جديد على جدول الأعمال: «${o.title}»\n${ceo}`, o.id);
+      await autoDecide(env, s, { ...o, proposal: review.final_proposal, review: JSON.stringify(review) }, a, review);
       await log(env, "writer", `كتب عرضاً لـ «${o.title}»`);
       await log(env, "reviewer", `راجعت العرض (${review.score}/100) وصححت ${review.issues_ar.length} ملاحظة`);
     } catch (e) {
@@ -278,6 +285,35 @@ Then produce the corrected final version. ${ETHICS}`,
   return results.length;
 }
 
+// The CEO approves on his own when a bid clearly meets the owner's bars and an automatic channel exists.
+async function autoDecide(env, s, o, a, review) {
+  if (s.auto_submit !== "on") return;
+  const channel = (o.source === "freelancer" && (await freelancer.getAuth(env))) || (o.contact_email && env.RESEND_API_KEY && s.apply_from_email);
+  if (!channel) return;
+  const clear = a.fit_score >= Number(s.auto_min_fit) && a.win_probability >= Number(s.auto_min_win)
+    && a.scam_risk === "low" && review.score >= 70;
+  if (!clear) return;
+  const today = await env.DB.prepare(
+    `SELECT COUNT(*) n FROM opportunities WHERE owner_note='auto' AND updated_at >= date('now')`).first();
+  if (today.n >= Number(s.auto_daily_cap)) return;
+  await env.DB.prepare("UPDATE opportunities SET status='approved', owner_note='auto', updated_at=datetime('now') WHERE id=?").bind(o.id).run();
+  await say(env, "ceo", `✅ قررت التقديم تلقائياً على «${o.title}» لأنه تجاوز معاييرك (ملاءمة ${a.fit_score}%، فوز ${a.win_probability}%، خطر منخفض).`, o.id);
+  await execute(env, o);
+}
+
+// Projects we bid on: if the client awarded us, the delivery team starts on its own.
+export async function checkAwards(env) {
+  const { results } = await env.DB.prepare(
+    `SELECT * FROM opportunities WHERE status='submitted' AND source='freelancer' AND bid_id IS NOT NULL AND updated_at > datetime('now','-30 days') LIMIT 20`).all();
+  for (const o of results) {
+    if (await freelancer.bidAwarded(env, o.bid_id)) {
+      await env.DB.prepare("UPDATE opportunities SET status='won' WHERE id=?").bind(o.id).run();
+      await say(env, "ceo", `🎉 العميل اختارنا في «${o.title}». فريق التسليم بدأ العمل.`, o.id);
+      await deliver(env, o);
+    }
+  }
+}
+
 // ---------------------------------------------------------------- 6. executor
 export async function execute(env, o) {
   const s = await getSettings(env);
@@ -285,22 +321,12 @@ export async function execute(env, o) {
   let result;
 
   const currencyOk = !listingCurrency(o) || listingCurrency(o) === o.bid_currency;
-  if (o.source === "freelancer" && env.FREELANCER_TOKEN && env.FREELANCER_USER_ID && currencyOk) {
+  const fl = o.source === "freelancer" ? await freelancer.getAuth(env) : null;
+  if (fl && currencyOk) {
     // Official Freelancer.com bids API, with the owner's own token.
-    const r = await fetch("https://www.freelancer.com/api/projects/0.1/bids/", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "freelancer-oauth-v1": env.FREELANCER_TOKEN },
-      body: JSON.stringify({
-        project_id: Number(o.external_id),
-        bidder_id: Number(env.FREELANCER_USER_ID),
-        amount: o.bid_amount,
-        period: o.delivery_days || 3,
-        milestone_percentage: 100,
-        description: o.proposal,
-      }),
-    });
-    const body = await r.text();
-    result = r.ok ? { status: "submitted", note: "تم تقديم العرض على Freelancer.com" } : { status: "error", note: `Freelancer رفض العرض: ${body.slice(0, 300)}` };
+    const r = await freelancer.placeBid(env, o);
+    if (r.ok) await env.DB.prepare("UPDATE opportunities SET bid_id=? WHERE id=?").bind(r.bidId, o.id).run();
+    result = r.ok ? { status: "submitted", note: "تم تقديم العرض على Freelancer.com" } : { status: "error", note: `Freelancer رفض العرض: ${String(r.error).slice(0, 300)}` };
   } else if (o.contact_email && env.RESEND_API_KEY && s.apply_from_email) {
     // The listing asks for applications by email: send one personal email.
     const r = await fetch("https://api.resend.com/emails", {
@@ -387,6 +413,7 @@ export async function runShift(env) {
     report.engine = engineName(env);
     report.qualified = await analyze(env, free ? 4 : 8);
     report.drafted = await draft(env, free ? 1 : 3);
+    await checkAwards(env);
   } catch (e) {
     report.ok = false;
     report.error = e instanceof NoKeyError ? "no_key" : e.message;

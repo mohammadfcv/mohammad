@@ -227,14 +227,30 @@ function renderSettings() {
   const f = [["company_name", "اسم الشركة"], ["owner_name", "اسمك (يظهر في توقيع العروض)"], ["signature", "التوقيع في نهاية العروض"],
     ["services", "الخدمات التي يقدمها الفريق", 1], ["keywords", "كلمات البحث (مفصولة بفواصل)", 1],
     ["min_budget_usd", "أقل ميزانية مقبولة بالدولار"], ["min_fit_score", "أقل درجة ملاءمة لعرض الفرصة عليك (0-100)"],
-    ["apply_from_email", "بريد الشركة الذي ترسل منه العروض (اختياري)"]];
-  $("#settings").innerHTML = '<div class="card"><h3>ملف الشركة</h3><p class="muted">الفريق يستخدم هذه المعلومات في البحث والتحليل وكتابة العروض.</p>' +
+    ["apply_from_email", "بريد الشركة الذي ترسل منه العروض (اختياري)"],
+    ["auto_min_fit", "التقديم التلقائي: أقل درجة ملاءمة"], ["auto_min_win", "التقديم التلقائي: أقل فرصة فوز %"],
+    ["auto_daily_cap", "التقديم التلقائي: أقصى عدد عروض باليوم"]];
+  const fl = S.channels.freelancer
+    ? '<p>✅ مربوط بحساب <b>' + esc(S.channels.freelancer_user || "") + '</b>. الفريق يقدّم العروض عليه عبر الـ API الرسمي.</p><button class="btn" id="flOff">فصل الحساب</button>'
+    : '<p class="muted">الصق رمز الوصول (Access Token) من صفحة المطوّرين في حسابك على Freelancer.com. الرمز يُحفظ في قاعدة بيانات الشركة فقط ولا يظهر هنا مرة أخرى.</p>' +
+      '<input id="flToken" type="password" placeholder="Access Token" autocomplete="off"><p><button class="btn pri" id="flOn">ربط الحساب</button></p>';
+  $("#settings").innerHTML = '<div class="card"><h3>🔗 حساب Freelancer.com</h3>' + fl + '</div>' +
+    '<div class="card"><h3>🤖 الوضع التلقائي</h3><label><input type="checkbox" id="autoOn" style="width:auto" ' + (S.settings.auto_submit === "on" ? "checked" : "") +
+    '> يقدّم الفريق لحاله العروض اللي بتتجاوز المعايير (تحت)، والباقي بيضل على جدول أعمالك</label></div>' +
+    '<div class="card"><h3>ملف الشركة</h3><p class="muted">الفريق يستخدم هذه المعلومات في البحث والتحليل وكتابة العروض.</p>' +
     f.map(([k, l, big]) => "<label>" + l + "</label>" + (big ? '<textarea rows="3" id="s_' + k + '">' + esc(S.settings[k]) + "</textarea>" : '<input id="s_' + k + '" value="' + esc(S.settings[k]) + '">')).join("") +
     '<p><button class="btn pri" id="save">حفظ</button></p></div>' +
     '<div class="card"><button class="btn" id="logout">خروج</button></div>';
   $("#save").onclick = (e) => busy(e.target, async () => {
-    const body = {}; f.forEach(([k]) => body[k] = $("#s_" + k).value); await api("/api/settings", body); await load();
+    const body = {}; f.forEach(([k]) => body[k] = $("#s_" + k).value); body.auto_submit = $("#autoOn").checked ? "on" : "off";
+    await api("/api/settings", body); await load();
   });
+  $("#autoOn").onchange = async (e) => { await api("/api/settings", { auto_submit: e.target.checked ? "on" : "off" }); await load(); };
+  if ($("#flOn")) $("#flOn").onclick = (e) => busy(e.target, async () => {
+    const r = await api("/api/freelancer/connect", { token: $("#flToken").value });
+    alert(r.ok ? "تم الربط بحساب " + r.username : r.error); await load();
+  });
+  if ($("#flOff")) $("#flOff").onclick = (e) => busy(e.target, async () => { if (confirm("فصل حساب Freelancer؟")) { await api("/api/freelancer/disconnect", {}); await load(); } });
   $("#logout").onclick = () => { localStorage.removeItem("adminKey"); location.reload(); };
 }
 

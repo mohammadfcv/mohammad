@@ -1,5 +1,6 @@
 import { TEAM, DEFAULT_SETTINGS, getSettings, runShift, execute, deliver, chat, log } from "./agents.js";
 import { NoKeyError, StopShift, engineName } from "./claude.js";
+import * as freelancer from "./freelancer.js";
 import { DASHBOARD } from "./dashboard.js";
 
 const json = (data, status = 200) =>
@@ -29,6 +30,7 @@ async function state(env) {
   const counts = await db.prepare("SELECT status, COUNT(*) n FROM opportunities GROUP BY status").all();
   const activity = await db.prepare("SELECT agent, action, created_at FROM activity ORDER BY id DESC LIMIT 40").all();
   const messages = await db.prepare("SELECT id, opp_id, sender, content, created_at FROM messages ORDER BY id DESC LIMIT 60").all();
+  const fl = await freelancer.getAuth(env);
   const publicSettings = Object.fromEntries(Object.keys(DEFAULT_SETTINGS).map((k) => [k, settings[k]]));
   return {
     team: TEAM,
@@ -42,7 +44,8 @@ async function state(env) {
     channels: {
       claude: Boolean(env.ANTHROPIC_API_KEY),
       engine: engineName(env),
-      freelancer: Boolean(env.FREELANCER_TOKEN && env.FREELANCER_USER_ID),
+      freelancer: Boolean(fl),
+      freelancer_user: fl?.username || null,
       email: Boolean(env.RESEND_API_KEY && settings.apply_from_email),
     },
   };
@@ -89,6 +92,14 @@ async function api(request, env, path) {
       await deliver(env, o, body.notes || "");
       return json({ status: "delivered" });
     }
+
+    case "/api/freelancer/connect":
+      if (!body.token?.trim()) return json({ error: "empty" }, 400);
+      return json(await freelancer.connect(env, body.token.trim()));
+
+    case "/api/freelancer/disconnect":
+      await freelancer.disconnect(env);
+      return json({ ok: true });
 
     case "/api/chat":
       if (!body.text?.trim()) return json({ error: "empty" }, 400);
