@@ -1,0 +1,15 @@
+{
+  "name": "ai-company",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "deploy": "wrangler deploy",
+    "db:init": "wrangler d1 execute ai-company-db --remote --file=schema.sql"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.23.0"
+  },
+  "devDependencies": {
+    "wrangler": "^4.176.2"
+  }
+}

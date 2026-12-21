@@ -1,0 +1,14 @@
+name = "ai-company"
+main = "src/index.js"
+compatibility_date = "2025-09-01"
+compatibility_flags = ["nodejs_compat"]
+workers_dev = true
+
+# The team works every 3 hours on its own.
+[triggers]
+crons = ["17 */3 * * *"]
+
+[[d1_databases]]
+binding = "DB"
+database_name = "ai-company-db"
+database_id = "9697fc61-8c62-4f55-98fb-eb821528ebe3"
