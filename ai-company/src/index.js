@@ -4,6 +4,10 @@ import * as freelancer from "./freelancer.js";
 import { DASHBOARD } from "./dashboard.js";
 import * as shop from "./shop.js";
 import { shopPage } from "./shoppage.js";
+import * as marketing from "./marketing.js";
+import { blogIndex, blogPost, sitemap, robots } from "./blogpages.js";
+
+const origin = (request, env) => env.SITE_URL || new URL(request.url).origin;
 
 const PAGE_HEADERS = {
   "Content-Type": "text/html; charset=utf-8",
@@ -53,6 +57,8 @@ async function state(env) {
      FROM orders WHERE status != 'expired' OR created_at > datetime('now','-2 days') ORDER BY id DESC LIMIT 50`
   ).all();
   const earned = await db.prepare("SELECT COALESCE(SUM(CAST(amount AS REAL)),0) total, COUNT(*) n FROM orders WHERE status IN ('paid','delivered','error')").first();
+  const posts = await db.prepare("SELECT slug, title, telegram_sent, created_at FROM posts ORDER BY id DESC LIMIT 30").all();
+  const telegram = await marketing.telegramStatus(env);
   const deals = await db.prepare(
     `SELECT id, source, url, title, budget, status, bid_amount, bid_currency, submit_result, deliverable, proposal, updated_at
      FROM opportunities WHERE status IN ('approved','submitted','needs_manual','won','delivered','lost') ORDER BY updated_at DESC LIMIT 50`
@@ -69,6 +75,7 @@ async function state(env) {
     agenda: agenda.results,
     orders: orders.results.map((o) => ({ ...o, service_name: shop.SERVICES[o.service]?.name })),
     earned,
+    posts: posts.results,
     deals: deals.results,
     counts: Object.fromEntries(counts.results.map((r) => [r.status, r.n])),
     activity: activity.results,
@@ -79,6 +86,7 @@ async function state(env) {
       freelancer: Boolean(fl),
       freelancer_user: fl?.username || null,
       email: Boolean(env.RESEND_API_KEY && settings.apply_from_email),
+      telegram: telegram?.channel || null,
     },
   };
 }
@@ -138,6 +146,19 @@ async function api(request, env, path) {
       await shop.processPaidOrders(env, 1);
       return json({ ok: true });
 
+    case "/api/telegram/connect":
+      if (!body.token?.trim() || !body.channel?.trim()) return json({ error: "empty" }, 400);
+      return json(await marketing.telegramConnect(env, body.token.trim(), body.channel, origin(request, env)));
+
+    case "/api/telegram/disconnect":
+      await marketing.telegramDisconnect(env);
+      return json({ ok: true });
+
+    case "/api/marketing/run": {
+      await env.DB.prepare("DELETE FROM settings WHERE key='_meta_article_at'").run();
+      return json((await marketing.dailyArticle(env, origin(request, env))) || { ok: false });
+    }
+
     case "/api/chat":
       if (!body.text?.trim()) return json({ error: "empty" }, 400);
       return json({ reply: await chat(env, body.text.trim().slice(0, 4000), body.opp_id || null) });
@@ -174,6 +195,25 @@ export default {
       try { return await publicApi(request, env, url.pathname); }
       catch (e) { return json({ error: "خطأ مؤقت، حاول مرة ثانية" }, 500); }
     }
+    // Public marketing pages
+    const site = origin(request, env);
+    if (url.pathname === "/robots.txt") return new Response(robots(site), { headers: { "Content-Type": "text/plain" } });
+    if (url.pathname === "/sitemap.xml") {
+      const { results } = await env.DB.prepare("SELECT slug FROM posts ORDER BY id DESC LIMIT 5000").all();
+      return new Response(sitemap(site, results), { headers: { "Content-Type": "application/xml" } });
+    }
+    if (url.pathname === "/blog" || url.pathname === "/blog/") {
+      const s = await getSettings(env);
+      const { results } = await env.DB.prepare("SELECT slug, title, description FROM posts ORDER BY id DESC LIMIT 200").all();
+      return new Response(blogIndex(s.company_name, site, results), { headers: PAGE_HEADERS });
+    }
+    const post = url.pathname.match(/^\/blog\/([a-z0-9-]+)$/);
+    if (post) {
+      const s = await getSettings(env);
+      const p = await env.DB.prepare("SELECT * FROM posts WHERE slug=?").bind(post[1]).first();
+      if (!p) return new Response("Not found", { status: 404 });
+      return new Response(blogPost(s.company_name, site, p, shop.SERVICES[p.service]?.name), { headers: PAGE_HEADERS });
+    }
     if (url.pathname === "/shop" || url.pathname.startsWith("/shop/")) {
       const s = await getSettings(env);
       return new Response(shopPage(s.company_name), { headers: PAGE_HEADERS });
@@ -186,7 +226,12 @@ export default {
       // Every 5 minutes: check the wallet for payments and deliver paid orders.
       ctx.waitUntil(shop.checkPayments(env).then(() => shop.processPaidOrders(env, 1)));
     } else {
-      ctx.waitUntil(runShift(env));
+      // Marketing first (cheap, once a day), then the scouting shift.
+      ctx.waitUntil((async () => {
+        try { await marketing.dailyArticle(env, env.SITE_URL); }
+        catch (e) { await log(env, "writer", `تعذّر نشر مقال اليوم: ${e.message}`); }
+        await runShift(env);
+      })());
     }
   },
 };

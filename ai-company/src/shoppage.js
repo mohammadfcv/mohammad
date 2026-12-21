@@ -7,6 +7,7 @@ export function shopPage(companyName) {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${name} — خدمات كتابة وترجمة</title>
+<meta name="description" content="ترجمة عربي إنجليزي، كتابة مقالات، تدقيق لغوي، سيرة ذاتية، ومعادلات إكسل. اطلب الآن وادفع بـ USDT واستلم عملك بسرعة.">
 <style>
   :root{--bg:#f6f7fb;--card:#fff;--line:#e3e6ef;--text:#111827;--muted:#6b7280;--accent:#2f5bea;--ok:#15803d}
   *{box-sizing:border-box}
@@ -35,7 +36,7 @@ export function shopPage(companyName) {
 <body>
 <div class="wrap">
   <h1>${name}</h1>
-  <div class="muted">ترجمة، كتابة، تدقيق، وإكسل — تسليم سريع بجودة مراجَعة. الدفع بـ USDT.</div>
+  <div class="muted">ترجمة، كتابة، تدقيق، وإكسل — تسليم سريع بجودة مراجَعة. الدفع بـ USDT. · <a href="/blog">مقالات مفيدة</a></div>
 
   <div id="orderForm">
     <div class="card">

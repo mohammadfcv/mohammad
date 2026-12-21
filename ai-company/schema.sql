@@ -67,3 +67,16 @@ CREATE TABLE IF NOT EXISTS orders (
   delivered_at TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_orders_status ON orders(status);
+
+-- Marketing: articles the team publishes on the company blog (and its Telegram channel).
+CREATE TABLE IF NOT EXISTS posts (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  slug TEXT NOT NULL UNIQUE,
+  title TEXT NOT NULL,
+  description TEXT,
+  body TEXT NOT NULL,
+  service TEXT,
+  social TEXT,
+  telegram_sent INTEGER DEFAULT 0,
+  created_at TEXT DEFAULT (datetime('now'))
+);

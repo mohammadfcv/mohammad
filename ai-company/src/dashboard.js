@@ -4,6 +4,7 @@ export const DASHBOARD = /* html */ `<!DOCTYPE html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0f172a">
+<meta name="robots" content="noindex">
 <title>غرفة القرار — شركة الوكلاء</title>
 <style>
   :root{--bg:#0f172a;--panel:#111c33;--card:#16223d;--line:#24324f;--text:#e7ecf5;--muted:#93a1bb;--accent:#5b8cff;--ok:#22c55e;--bad:#ef4444;--warn:#f59e0b}
@@ -224,9 +225,13 @@ function renderTeam() {
     const last = S.activity.find((a) => a.agent === k);
     return '<div class="card" style="margin:0"><b>' + esc(t.name) + '</b><div class="muted">' + esc(t.role) + '</div><p style="font-size:13px">' + esc(t.desc) + '</p><div class="muted" style="font-size:12px">' + (last ? "آخر عمل: " + esc(last.action) : "لم يعمل بعد") + "</div></div>";
   }).join("") + "</div>";
+  h += '<h3 style="margin-top:16px">📣 التسويق</h3><div class="card"><div class="row" style="justify-content:space-between"><div class="muted">الفريق بينشر مقال كل يوم على <a href="/blog" target="_blank" rel="noopener">مدونة الشركة</a>' +
+    (S.channels.telegram ? ' وعلى قناة تلغرام' : '') + '.</div><button class="btn" id="mkt">✍️ اكتب مقال الآن</button></div>' +
+    (S.posts.length ? S.posts.map((p) => '<div style="padding:6px 0;border-bottom:1px solid var(--line)"><a href="/blog/' + esc(p.slug) + '" target="_blank" rel="noopener">' + esc(p.title) + '</a> <span class="muted">' + esc(p.created_at.slice(0, 10)) + (p.telegram_sent ? ' · تلغرام ✓' : '') + '</span></div>').join("") : '<p class="muted">ما في مقالات لسا.</p>') + '</div>';
   h += '<h3 style="margin-top:16px">سجل العمل</h3><div class="card">' + (S.activity.length ? S.activity.map((a) =>
     '<div style="padding:6px 0;border-bottom:1px solid var(--line)"><b>' + esc(S.team[a.agent]?.name || a.agent) + "</b>: " + esc(a.action) + ' <span class="muted">' + esc(a.created_at) + "</span></div>").join("") : '<div class="empty">لا يوجد نشاط بعد.</div>') + "</div>";
   $("#team").innerHTML = h;
+  $("#mkt").onclick = (e) => busy(e.target, async () => { const r = await api("/api/marketing/run", {}); alert(r.title ? "نُشر: " + r.title : "ما انتشر مقال (الجودة ما كانت كافية)، بيجرب الفريق بكرا"); await load(); });
   $("#run").onclick = (e) => busy(e.target, async () => {
     const r = await api("/api/run", {});
     alert(r.ok ? "انتهت الوردية: " + r.found + " فرصة جديدة، " + r.qualified + " مؤهلة، " + r.drafted + " على جدول الأعمال" : "توقفت الوردية: " + (r.error === "no_key" ? "مفتاح Claude API غير مضاف" : r.error));
@@ -250,6 +255,10 @@ function renderSettings() {
   $("#settings").innerHTML = '<div class="card"><h3>🛒 متجر الشركة</h3>' + (S.settings.wallet_address
       ? '<p>✅ المتجر شغّال. ابعت هالرابط للعملاء أو انشره:</p><pre>' + esc(shopUrl) + '</pre><a href="/shop" target="_blank" rel="noopener">فتح المتجر</a>'
       : '<p class="muted">حط عنوان محفظتك (TRC20) بخانة «عنوان محفظتك» تحت واكبس حفظ، والمتجر بيشتغل.</p>') + '</div>' +
+    '<div class="card"><h3>📣 قناة تلغرام</h3>' + (S.channels.telegram
+      ? '<p>✅ مربوطة بقناة <b>' + esc(S.channels.telegram) + '</b>. كل مقال جديد بينزل عليها لحاله.</p><button class="btn" id="tgOff">فصل القناة</button>'
+      : '<p class="muted">اعمل بوت من @BotFather وقناة، وضيف البوت للقناة كمشرف. بعدها الصق رمز البوت واسم القناة:</p>' +
+        '<input id="tgToken" type="password" placeholder="رمز البوت (Bot Token)" autocomplete="off"><input id="tgChannel" placeholder="اسم القناة مثل @mychannel" style="margin-top:8px"><p><button class="btn pri" id="tgOn">ربط القناة</button></p>') + '</div>' +
     '<div class="card"><h3>🔗 حساب Freelancer.com</h3>' + fl + '</div>' +
     '<div class="card"><h3>🤖 الوضع التلقائي</h3><label><input type="checkbox" id="autoOn" style="width:auto" ' + (S.settings.auto_submit === "on" ? "checked" : "") +
     '> يقدّم الفريق لحاله العروض اللي بتتجاوز المعايير (تحت)، والباقي بيضل على جدول أعمالك</label></div>' +
@@ -266,6 +275,11 @@ function renderSettings() {
     const r = await api("/api/freelancer/connect", { token: $("#flToken").value });
     alert(r.ok ? "تم الربط بحساب " + r.username : r.error); await load();
   });
+  if ($("#tgOn")) $("#tgOn").onclick = (e) => busy(e.target, async () => {
+    const r = await api("/api/telegram/connect", { token: $("#tgToken").value, channel: $("#tgChannel").value });
+    alert(r.ok ? "تم الربط بقناة " + r.channel : r.error); await load();
+  });
+  if ($("#tgOff")) $("#tgOff").onclick = (e) => busy(e.target, async () => { if (confirm("فصل قناة تلغرام؟")) { await api("/api/telegram/disconnect", {}); await load(); } });
   if ($("#flOff")) $("#flOff").onclick = (e) => busy(e.target, async () => { if (confirm("فصل حساب Freelancer؟")) { await api("/api/freelancer/disconnect", {}); await load(); } });
   $("#logout").onclick = () => { localStorage.removeItem("adminKey"); location.reload(); };
 }

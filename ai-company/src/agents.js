@@ -48,11 +48,11 @@ export async function say(env, agent, content, oppId = null) {
   await env.DB.prepare("INSERT INTO messages (opp_id, sender, content) VALUES (?, ?, ?)").bind(oppId, agent, content).run();
 }
 
-async function getMeta(env, key) {
+export async function getMeta(env, key) {
   const row = await env.DB.prepare("SELECT value FROM settings WHERE key = ?").bind(`_meta_${key}`).first();
   return row?.value ?? null;
 }
-async function setMeta(env, key, value) {
+export async function setMeta(env, key, value) {
   await env.DB.prepare("INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value")
     .bind(`_meta_${key}`, String(value)).run();
 }
