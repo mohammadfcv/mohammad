@@ -25,6 +25,7 @@ export const DEFAULT_SETTINGS = {
   min_fit_score: "70",
   signature: "",
   apply_from_email: "",
+  wallet_address: "",
   // Fully automatic: the CEO submits on his own when a bid clearly meets these bars.
   auto_submit: "on",
   auto_min_fit: "80",

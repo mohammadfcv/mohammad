@@ -2,6 +2,31 @@ import { TEAM, DEFAULT_SETTINGS, getSettings, runShift, execute, deliver, chat, 
 import { NoKeyError, StopShift, engineName } from "./claude.js";
 import * as freelancer from "./freelancer.js";
 import { DASHBOARD } from "./dashboard.js";
+import * as shop from "./shop.js";
+import { shopPage } from "./shoppage.js";
+
+const PAGE_HEADERS = {
+  "Content-Type": "text/html; charset=utf-8",
+  "Content-Security-Policy": "default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self' data: blob:",
+  "Referrer-Policy": "no-referrer",
+};
+
+// Public endpoints of the shop (no admin key).
+async function publicApi(request, env, path) {
+  if (path === "/public/services") {
+    const s = await getSettings(env);
+    if (!s.wallet_address) return json({ error: "المتجر غير مفعّل بعد" });
+    return json(Object.fromEntries(Object.entries(shop.SERVICES).map(([k, v]) =>
+      [k, { name: v.name, hint: v.hint, perWords: v.perWords, min: v.min, price: v.price }])));
+  }
+  if (path === "/public/order" && request.method === "POST") {
+    const body = await request.json().catch(() => ({}));
+    return json(await shop.createOrder(env, body.service, body.details));
+  }
+  const m = path.match(/^\/public\/order\/([a-f0-9]{32})$/);
+  if (m) return json((await shop.publicOrder(env, m[1])) || { error: "not found" });
+  return json({ error: "not found" }, 404);
+}
 
 const json = (data, status = 200) =>
   new Response(JSON.stringify(data), { status, headers: { "Content-Type": "application/json; charset=utf-8" } });
@@ -23,6 +48,11 @@ async function state(env) {
             scam_risk, analysis, proposal, review, ceo_note, contact_email
      FROM opportunities WHERE status='awaiting_decision' ORDER BY fit_score * win_prob DESC`
   ).all();
+  const orders = await db.prepare(
+    `SELECT id, token, service, words, amount, status, review, created_at, paid_at, delivered_at
+     FROM orders WHERE status != 'expired' OR created_at > datetime('now','-2 days') ORDER BY id DESC LIMIT 50`
+  ).all();
+  const earned = await db.prepare("SELECT COALESCE(SUM(CAST(amount AS REAL)),0) total, COUNT(*) n FROM orders WHERE status IN ('paid','delivered','error')").first();
   const deals = await db.prepare(
     `SELECT id, source, url, title, budget, status, bid_amount, bid_currency, submit_result, deliverable, proposal, updated_at
      FROM opportunities WHERE status IN ('approved','submitted','needs_manual','won','delivered','lost') ORDER BY updated_at DESC LIMIT 50`
@@ -37,6 +67,8 @@ async function state(env) {
     settings: publicSettings,
     meta: Object.fromEntries(meta.results.map((r) => [r.key.replace("_meta_", ""), r.value])),
     agenda: agenda.results,
+    orders: orders.results.map((o) => ({ ...o, service_name: shop.SERVICES[o.service]?.name })),
+    earned,
     deals: deals.results,
     counts: Object.fromEntries(counts.results.map((r) => [r.status, r.n])),
     activity: activity.results,
@@ -101,11 +133,19 @@ async function api(request, env, path) {
       await freelancer.disconnect(env);
       return json({ ok: true });
 
+    case "/api/order/retry":
+      await env.DB.prepare("UPDATE orders SET status='paid' WHERE id=? AND status='error'").bind(Number(body.id)).run();
+      await shop.processPaidOrders(env, 1);
+      return json({ ok: true });
+
     case "/api/chat":
       if (!body.text?.trim()) return json({ error: "empty" }, 400);
       return json({ reply: await chat(env, body.text.trim().slice(0, 4000), body.opp_id || null) });
 
     case "/api/settings": {
+      if (body.wallet_address && !/^T[1-9A-HJ-NP-Za-km-z]{33}$/.test(body.wallet_address.trim()))
+        return json({ error: "عنوان المحفظة لازم يكون عنوان TRC20 (يبدأ بحرف T وطوله 34 حرف)" }, 400);
+      if (body.wallet_address) body.wallet_address = body.wallet_address.trim();
       for (const k of Object.keys(DEFAULT_SETTINGS)) {
         if (typeof body[k] === "string") {
           await env.DB.prepare("INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value")
@@ -130,16 +170,23 @@ export default {
         return json({ error: e.message }, 500);
       }
     }
-    return new Response(DASHBOARD, {
-      headers: {
-        "Content-Type": "text/html; charset=utf-8",
-        "Content-Security-Policy": "default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self' data:",
-        "Referrer-Policy": "no-referrer",
-      },
-    });
+    if (url.pathname.startsWith("/public/")) {
+      try { return await publicApi(request, env, url.pathname); }
+      catch (e) { return json({ error: "خطأ مؤقت، حاول مرة ثانية" }, 500); }
+    }
+    if (url.pathname === "/shop" || url.pathname.startsWith("/shop/")) {
+      const s = await getSettings(env);
+      return new Response(shopPage(s.company_name), { headers: PAGE_HEADERS });
+    }
+    return new Response(DASHBOARD, { headers: PAGE_HEADERS });
   },
 
-  async scheduled(_event, env, ctx) {
-    ctx.waitUntil(runShift(env));
+  async scheduled(event, env, ctx) {
+    if (event.cron === "*/5 * * * *") {
+      // Every 5 minutes: check the wallet for payments and deliver paid orders.
+      ctx.waitUntil(shop.checkPayments(env).then(() => shop.processPaidOrders(env, 1)));
+    } else {
+      ctx.waitUntil(runShift(env));
+    }
   },
 };

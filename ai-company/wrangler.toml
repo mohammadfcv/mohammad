@@ -6,7 +6,7 @@ workers_dev = true
 
 # The team works every 3 hours on its own.
 [triggers]
-crons = ["17 */3 * * *"]
+crons = ["17 */3 * * *", "*/5 * * * *"]
 
 [[d1_databases]]
 binding = "DB"

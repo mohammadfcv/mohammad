@@ -49,3 +49,21 @@ CREATE TABLE IF NOT EXISTS activity (
   action TEXT NOT NULL,
   created_at TEXT DEFAULT (datetime('now'))
 );
+
+-- Direct orders from the company's own shop, paid in USDT (TRC20) to the owner's wallet.
+CREATE TABLE IF NOT EXISTS orders (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  token TEXT NOT NULL UNIQUE,      -- secret link the client keeps
+  service TEXT NOT NULL,
+  details TEXT NOT NULL,
+  words INTEGER,
+  amount TEXT NOT NULL,            -- exact USDT amount, unique among open orders
+  status TEXT DEFAULT 'awaiting_payment',  -- awaiting_payment | paid | delivered | expired | error
+  tx_id TEXT UNIQUE,
+  deliverable TEXT,
+  review TEXT,
+  created_at TEXT DEFAULT (datetime('now')),
+  paid_at TEXT,
+  delivered_at TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_orders_status ON orders(status);

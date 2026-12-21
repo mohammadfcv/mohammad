@@ -126,7 +126,7 @@ function renderMeet() {
   if (S.channels.engine === "free") h += '<div class="card"><b>🆓 الفريق يعمل مجاناً</b><div class="muted">على Cloudflare Workers AI بحصة يومية مجانية (حوالي 30 تحليل و8 عروض يومياً). لدقة أعلى وعدد أكبر أضف مفتاح Claude لاحقاً.</div></div>';
   h += '<div class="grid" style="margin-bottom:12px">' +
     stat("على جدول الأعمال", S.agenda.length) + stat("قيد التحليل", c.new || 0) +
-    stat("عروض مقدّمة", (c.submitted || 0) + (c.needs_manual || 0)) + stat("مشاريع فزنا بها", money.length) + "</div>";
+    stat("عروض مقدّمة", (c.submitted || 0) + (c.needs_manual || 0)) + stat("مشاريع فزنا بها", money.length) + stat("دخل المتجر (USDT)", (S.earned?.total || 0).toFixed(2)) + "</div>";
   h += "<h3>📋 جدول أعمال الاجتماع</h3>";
   if (!S.agenda.length) h += '<div class="card empty">لا توجد قرارات تنتظرك الآن. الفريق يبحث كل 3 ساعات وسيعرض عليك الفرص المؤهلة فقط.</div>';
   for (const o of S.agenda) {
@@ -180,8 +180,18 @@ function renderChat() {
 }
 
 function renderDeals() {
-  let h = "";
-  if (!S.deals.length) h = '<div class="card empty">لا توجد صفقات بعد. أي فرصة توافق عليها في الاجتماع تظهر هنا.</div>';
+  const OST = { awaiting_payment: ["بانتظار الدفع", ""], paid: ["مدفوع — قيد التنفيذ", "warn"], delivered: ["تم التسليم", "ok"], expired: ["انتهت المهلة", ""], error: ["خطأ", "bad"] };
+  let h = "<h3>🛒 طلبات المتجر</h3>";
+  if (!S.orders.length) h += '<div class="card empty">لا توجد طلبات بعد.</div>';
+  for (const o of S.orders) {
+    const st = OST[o.status] || [o.status, ""];
+    h += '<div class="card"><div class="row" style="justify-content:space-between"><b>' + esc(o.service_name) + ' · ' + esc(o.amount) + ' USDT</b><span class="pill ' + st[1] + '">' + st[0] + '</span></div>' +
+      '<div class="muted">طلب رقم ' + o.id + ' · ' + esc(o.created_at) + ' · <a href="/shop/order/' + esc(o.token) + '" target="_blank" rel="noopener">صفحة العميل</a></div>' +
+      (o.review ? '<p class="muted">' + esc(o.review) + '</p>' : '') +
+      (o.status === "error" ? '<button class="btn" data-retry="' + o.id + '">أعد المحاولة</button>' : '') + '</div>';
+  }
+  h += "<h3>💼 صفقات المنصات</h3>";
+  if (!S.deals.length) h += '<div class="card empty">لا توجد صفقات بعد. أي فرصة توافق عليها في الاجتماع تظهر هنا.</div>';
   for (const d of S.deals) {
     const st = STATUS[d.status] || [d.status, ""];
     h += '<div class="card"><h3>' + esc(d.title) + '</h3><div class="row"><span class="pill ' + st[1] + '">' + st[0] + '</span><span class="muted">' +
@@ -194,6 +204,7 @@ function renderDeals() {
     h += "</div>";
   }
   $("#deals").innerHTML = h;
+  $("#deals").querySelectorAll("[data-retry]").forEach((b) => b.onclick = () => busy(b, async () => { await api("/api/order/retry", { id: Number(b.dataset.retry) }); await load(); }));
   $("#deals").querySelectorAll("[data-out]").forEach((b) => b.onclick = () => busy(b, async () => {
     const notes = b.dataset.out === "won" ? (prompt("أي ملاحظات من العميل للفريق؟ (اختياري)") || "") : "";
     await api("/api/outcome", { id: Number(b.dataset.id), outcome: b.dataset.out, notes }); await load();
@@ -228,13 +239,18 @@ function renderSettings() {
     ["services", "الخدمات التي يقدمها الفريق", 1], ["keywords", "كلمات البحث (مفصولة بفواصل)", 1],
     ["min_budget_usd", "أقل ميزانية مقبولة بالدولار"], ["min_fit_score", "أقل درجة ملاءمة لعرض الفرصة عليك (0-100)"],
     ["apply_from_email", "بريد الشركة الذي ترسل منه العروض (اختياري)"],
+    ["wallet_address", "عنوان محفظتك لاستلام USDT على شبكة TRC20 (عنوان الاستلام فقط)"],
     ["auto_min_fit", "التقديم التلقائي: أقل درجة ملاءمة"], ["auto_min_win", "التقديم التلقائي: أقل فرصة فوز %"],
     ["auto_daily_cap", "التقديم التلقائي: أقصى عدد عروض باليوم"]];
   const fl = S.channels.freelancer
     ? '<p>✅ مربوط بحساب <b>' + esc(S.channels.freelancer_user || "") + '</b>. الفريق يقدّم العروض عليه عبر الـ API الرسمي.</p><button class="btn" id="flOff">فصل الحساب</button>'
     : '<p class="muted">الصق رمز الوصول (Access Token) من صفحة المطوّرين في حسابك على Freelancer.com. الرمز يُحفظ في قاعدة بيانات الشركة فقط ولا يظهر هنا مرة أخرى.</p>' +
       '<input id="flToken" type="password" placeholder="Access Token" autocomplete="off"><p><button class="btn pri" id="flOn">ربط الحساب</button></p>';
-  $("#settings").innerHTML = '<div class="card"><h3>🔗 حساب Freelancer.com</h3>' + fl + '</div>' +
+  const shopUrl = location.origin + "/shop";
+  $("#settings").innerHTML = '<div class="card"><h3>🛒 متجر الشركة</h3>' + (S.settings.wallet_address
+      ? '<p>✅ المتجر شغّال. ابعت هالرابط للعملاء أو انشره:</p><pre>' + esc(shopUrl) + '</pre><a href="/shop" target="_blank" rel="noopener">فتح المتجر</a>'
+      : '<p class="muted">حط عنوان محفظتك (TRC20) بخانة «عنوان محفظتك» تحت واكبس حفظ، والمتجر بيشتغل.</p>') + '</div>' +
+    '<div class="card"><h3>🔗 حساب Freelancer.com</h3>' + fl + '</div>' +
     '<div class="card"><h3>🤖 الوضع التلقائي</h3><label><input type="checkbox" id="autoOn" style="width:auto" ' + (S.settings.auto_submit === "on" ? "checked" : "") +
     '> يقدّم الفريق لحاله العروض اللي بتتجاوز المعايير (تحت)، والباقي بيضل على جدول أعمالك</label></div>' +
     '<div class="card"><h3>ملف الشركة</h3><p class="muted">الفريق يستخدم هذه المعلومات في البحث والتحليل وكتابة العروض.</p>' +
