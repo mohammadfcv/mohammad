@@ -12,3 +12,7 @@ crons = ["17 */3 * * *"]
 binding = "DB"
 database_name = "ai-company-db"
 database_id = "9697fc61-8c62-4f55-98fb-eb821528ebe3"
+
+# Free AI engine (Workers AI) used when no Claude key is set.
+[ai]
+binding = "AI"

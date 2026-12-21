@@ -1,5 +1,5 @@
 import { TEAM, DEFAULT_SETTINGS, getSettings, runShift, execute, deliver, chat, log } from "./agents.js";
-import { NoKeyError } from "./claude.js";
+import { NoKeyError, StopShift, engineName } from "./claude.js";
 import { DASHBOARD } from "./dashboard.js";
 
 const json = (data, status = 200) =>
@@ -41,6 +41,7 @@ async function state(env) {
     messages: messages.results.reverse(),
     channels: {
       claude: Boolean(env.ANTHROPIC_API_KEY),
+      engine: engineName(env),
       freelancer: Boolean(env.FREELANCER_TOKEN && env.FREELANCER_USER_ID),
       email: Boolean(env.RESEND_API_KEY && settings.apply_from_email),
     },
@@ -114,6 +115,7 @@ export default {
         return await api(request, env, url.pathname);
       } catch (e) {
         if (e instanceof NoKeyError) return json({ error: "no_key" }, 503);
+        if (e instanceof StopShift) return json({ error: "انتهت الحصة المجانية لليوم. الفريق يكمل غداً." }, 503);
         return json({ error: e.message }, 500);
       }
     }

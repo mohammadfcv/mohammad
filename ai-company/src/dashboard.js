@@ -122,7 +122,8 @@ function teamName(k) { return k === "owner" ? "أنت" : (S.team[k] ? S.team[k].
 function renderMeet() {
   const c = S.counts, money = S.deals.filter((d) => d.status === "delivered" || d.status === "won");
   let h = "";
-  if (!S.channels.claude) h += '<div class="card" style="border-color:var(--warn)"><h3>⚠️ الفريق بانتظار تشغيله</h3><p class="muted">لازم يُضاف مفتاح Claude API للشركة حتى يبدأ الموظفون العمل.</p></div>';
+  if (S.channels.engine === "none") h += '<div class="card" style="border-color:var(--warn)"><h3>⚠️ الفريق بانتظار تشغيله</h3><p class="muted">لا يوجد محرك ذكاء اصطناعي مفعّل.</p></div>';
+  if (S.channels.engine === "free") h += '<div class="card"><b>🆓 الفريق يعمل مجاناً</b><div class="muted">على Cloudflare Workers AI بحصة يومية مجانية (حوالي 30 تحليل و8 عروض يومياً). لدقة أعلى وعدد أكبر أضف مفتاح Claude لاحقاً.</div></div>';
   h += '<div class="grid" style="margin-bottom:12px">' +
     stat("على جدول الأعمال", S.agenda.length) + stat("قيد التحليل", c.new || 0) +
     stat("عروض مقدّمة", (c.submitted || 0) + (c.needs_manual || 0)) + stat("مشاريع فزنا بها", money.length) + "</div>";
@@ -207,7 +208,7 @@ function renderTeam() {
   let h = '<div class="card"><div class="row" style="justify-content:space-between"><div><b>وردية الفريق</b><div class="muted">يعمل الفريق تلقائياً كل 3 ساعات. يمكنك تشغيل وردية الآن.</div></div>' +
     '<button class="btn pri" id="run">▶️ شغّل الفريق الآن</button></div>' +
     '<div class="row muted" style="margin-top:8px">قنوات التقديم: ' +
-    chan("Claude", S.channels.claude) + chan("Freelancer.com", S.channels.freelancer) + chan("البريد", S.channels.email) + "</div></div>";
+    chan(S.channels.engine === "claude" ? "Claude" : "المحرك المجاني", S.channels.engine !== "none") + chan("Freelancer.com", S.channels.freelancer) + chan("البريد", S.channels.email) + "</div></div>";
   h += '<div class="grid">' + Object.entries(S.team).map(([k, t]) => {
     const last = S.activity.find((a) => a.agent === k);
     return '<div class="card" style="margin:0"><b>' + esc(t.name) + '</b><div class="muted">' + esc(t.role) + '</div><p style="font-size:13px">' + esc(t.desc) + '</p><div class="muted" style="font-size:12px">' + (last ? "آخر عمل: " + esc(last.action) : "لم يعمل بعد") + "</div></div>";

@@ -1,4 +1,4 @@
-import { ask, NoKeyError } from "./claude.js";
+import { ask, NoKeyError, StopShift, Unsupported, engineName } from "./claude.js";
 import * as sources from "./sources.js";
 
 // ---------------------------------------------------------------- the team
@@ -49,6 +49,11 @@ async function setMeta(env, key, value) {
   await env.DB.prepare("INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value")
     .bind(`_meta_${key}`, String(value)).run();
 }
+// Currency code of a listing, from its budget string ("250-750 USD (fixed)").
+const listingCurrency = (o) => (o.budget || "").match(/\b([A-Z]{3})\b/)?.[1] || null;
+// Language of the listing: the proposal must be in the client's language.
+const listingLanguage = (o) => (/[\u0600-\u06FF]/.test(`${o.title} ${o.description}`) ? "Arabic" : "English");
+
 const hoursSince = (iso) => (iso ? (Date.now() - Date.parse(iso)) / 3.6e6 : Infinity);
 
 const ETHICS = `Hard rules for every member of this company:
@@ -140,7 +145,7 @@ const ANALYSIS_SCHEMA = {
   properties: {
     verdict: { type: "string", enum: ["pursue", "skip"] },
     fit_score: { type: "integer", description: "0-100: how well this matches our services and quality bar" },
-    win_probability: { type: "integer", description: "0-100 realistic chance a well-written proposal wins" },
+    win_probability: { type: "integer", description: "Percentage 1-100: realistic chance a well-written proposal wins. Typical freelance listings: 5-40." },
     estimated_value_usd: { type: "number" },
     recommended_bid: { type: "number", description: "in the listing's own currency; 0 if not applicable" },
     bid_currency: { type: "string" },
@@ -157,10 +162,14 @@ export async function analyze(env, limit = 6) {
   const s = await getSettings(env);
   // Old unanalyzed items are stale: close them so the team focuses on fresh work.
   await env.DB.prepare(`UPDATE opportunities SET status='skipped', ceo_note='قديمة' WHERE status='new' AND created_at < datetime('now','-5 days')`).run();
-  const { results } = await env.DB.prepare(
+  const { results: pool } = await env.DB.prepare(
     `SELECT * FROM opportunities WHERE status='new'
-     ORDER BY (source='freelancer' OR source='web' OR contact_email IS NOT NULL) DESC, created_at DESC LIMIT ?`
-  ).bind(limit).all();
+     ORDER BY (source='freelancer' OR source='web' OR contact_email IS NOT NULL) DESC, created_at DESC LIMIT 200`
+  ).all();
+  // Analyze first the listings whose title names one of our services (most likely to pay off).
+  const words = s.keywords.toLowerCase().split(/[,\s]+/).filter((w) => w.length > 3);
+  const titleHits = (o) => words.filter((w) => (o.title || "").toLowerCase().includes(w)).length;
+  const results = pool.map((o, i) => [titleHits(o), -i, o]).sort((a, b) => b[0] - a[0] || b[1] - a[1]).slice(0, limit).map((x) => x[2]);
 
   let qualified = 0;
   for (const o of results) {
@@ -172,10 +181,21 @@ export async function analyze(env, limit = 6) {
         system: `You are the senior analyst of "${s.company_name}", an AI-assisted services company.
 Our services: ${s.services}
 Minimum worthwhile budget: $${s.min_budget_usd}.
-Be strict and realistic: the owner's time and reputation are on the line. Full-time employment roles are usually a "skip" unless they are clearly contract/freelance and fully remote.
+Be realistic: the owner's time and reputation are on the line.
+Scoring rubric for fit_score (judge the WORK, not the wording of the listing):
+- 85-100: the core of the job is one of our services and the scope is clear (e.g. "translate this 10-page document to Arabic").
+- 70-84: mostly our services; some parts are vague but a reasonable first deliverable is obvious. Vague scope or a wide budget range alone is NOT a reason to skip; it is a question to ask in the proposal.
+- 40-69: only part of it is our services, or it needs tools or access we may not have.
+- 0-39: outside our services (video, physical work, large apps, sales calls), or a full-time employment role.
+A listing that only expects a "human" or "manual" touch is still fine if an AI-assisted team supervised by its owner delivers it.
+win_probability is a percentage (e.g. 25 means 25%); consider competition (number of bids is usually 10-50), budget fit and how specific our proposal can be.
+"pursue" when fit_score >= 70, scam_risk is not high, and the budget is plausible for the work.
 ${ETHICS}`,
-        prompt: `Evaluate this opportunity.\n\nSource: ${o.source}\nTitle: ${o.title}\nBudget: ${o.budget || "not stated"}\nPosted: ${o.posted_at || "?"}\nURL: ${o.url}\n\nDescription:\n${o.description}`,
+        prompt: `Evaluate this opportunity.\n\nSource: ${o.source}\nTitle: ${o.title}\nBudget: ${o.budget || "not stated"}${listingCurrency(o) ? `\nThe listing's currency is ${listingCurrency(o)}: give recommended_bid in ${listingCurrency(o)} and bid_currency "${listingCurrency(o)}".` : ""}\nPosted: ${o.posted_at || "?"}\nURL: ${o.url}\n\nDescription:\n${o.description}`,
       });
+      const pct = (n) => (n > 0 && n <= 1 ? Math.round(n * 100) : n);
+      a.win_probability = Math.max(1, pct(a.win_probability));
+      a.fit_score = pct(a.fit_score);
       const pass = a.verdict === "pursue" && a.deliverable_by_team && a.scam_risk !== "high" && a.fit_score >= Number(s.min_fit_score);
       await env.DB.prepare(
         `UPDATE opportunities SET status=?, fit_score=?, win_prob=?, est_value_usd=?, bid_amount=?, bid_currency=?, delivery_days=?,
@@ -184,7 +204,7 @@ ${ETHICS}`,
         a.bid_currency, a.delivery_days, a.scam_risk, JSON.stringify(a), o.id).run();
       if (pass) qualified++;
     } catch (e) {
-      if (e instanceof NoKeyError) throw e;
+      if (e instanceof NoKeyError || e instanceof StopShift) throw e;
       await env.DB.prepare(`UPDATE opportunities SET status='error', ceo_note=? WHERE id=?`).bind(e.message, o.id).run();
     }
   }
@@ -198,7 +218,7 @@ const REVIEW_SCHEMA = {
   additionalProperties: false,
   required: ["score", "issues_ar", "final_proposal", "email_subject"],
   properties: {
-    score: { type: "integer", description: "0-100 quality of the ORIGINAL draft" },
+    score: { type: "integer", description: "Quality of the ORIGINAL draft on a 0-100 scale (100 = perfect, ready to send)" },
     issues_ar: { type: "array", items: { type: "string" }, description: "Problems found, in Arabic" },
     final_proposal: { type: "string", description: "The corrected, final proposal text ready to send" },
     email_subject: { type: "string" },
@@ -220,8 +240,8 @@ export async function draft(env, limit = 3) {
         effort: "high",
         maxTokens: 8000,
         system: `You are the proposal writer of "${s.company_name}". Our services: ${s.services}
-Write in the same language as the client's listing. 120-250 words. Structure: show you understood the exact need,
-a short concrete plan, delivery time (${a.delivery_days} days), price (${a.recommended_bid} ${a.bid_currency}) if relevant, one smart question, sign-off "${sign}".
+Write in ${listingLanguage(o)}, the client's language. Plain text only: no markdown, no ** or #. 120-250 words. Structure: show you understood the exact need,
+a short concrete plan, delivery time (${a.delivery_days} days), price (exactly ${a.recommended_bid} ${a.bid_currency}, do not convert it) if relevant, one smart question, sign-off "${sign}".
 ${ETHICS}`,
         prompt: `Listing: ${o.title}\nBudget: ${o.budget}\n\n${o.description}\n\nAnalyst notes: ${a.reasons_ar.join(" | ")}\n\nWrite the proposal text only.`,
       });
@@ -231,11 +251,12 @@ ${ETHICS}`,
         maxTokens: 10000,
         schema: REVIEW_SCHEMA,
         system: `You are the quality reviewer of "${s.company_name}". Check the draft against the listing line by line:
-every requirement addressed, no invented claims, correct language and tone, clear price and timeline, no spelling errors.
+every requirement addressed, no invented claims, written in ${listingLanguage(o)}, plain text with no markdown, price stated exactly as ${a.recommended_bid} ${a.bid_currency} with no conversion, clear timeline, no spelling errors.
 Then produce the corrected final version. ${ETHICS}`,
         prompt: `Listing: ${o.title}\nBudget: ${o.budget}\n\n${o.description}\n\n--- DRAFT ---\n${proposal}`,
       });
 
+      if (review.score > 0 && review.score <= 10) review.score *= 10;
       const ceo = await ask(env, {
         effort: "medium",
         maxTokens: 2000,
@@ -250,7 +271,7 @@ Then produce the corrected final version. ${ETHICS}`,
       await log(env, "writer", `كتب عرضاً لـ «${o.title}»`);
       await log(env, "reviewer", `راجعت العرض (${review.score}/100) وصححت ${review.issues_ar.length} ملاحظة`);
     } catch (e) {
-      if (e instanceof NoKeyError) throw e;
+      if (e instanceof NoKeyError || e instanceof StopShift) throw e;
       await env.DB.prepare(`UPDATE opportunities SET status='error', ceo_note=? WHERE id=?`).bind(e.message, o.id).run();
     }
   }
@@ -263,7 +284,8 @@ export async function execute(env, o) {
   const review = o.review ? JSON.parse(o.review) : {};
   let result;
 
-  if (o.source === "freelancer" && env.FREELANCER_TOKEN && env.FREELANCER_USER_ID) {
+  const currencyOk = !listingCurrency(o) || listingCurrency(o) === o.bid_currency;
+  if (o.source === "freelancer" && env.FREELANCER_TOKEN && env.FREELANCER_USER_ID && currencyOk) {
     // Official Freelancer.com bids API, with the owner's own token.
     const r = await fetch("https://www.freelancer.com/api/projects/0.1/bids/", {
       method: "POST",
@@ -355,13 +377,21 @@ export async function runShift(env) {
   const report = { ok: true };
   try {
     report.found = await scout(env);
-    try { report.web = await webScout(env); } catch (e) { if (e instanceof NoKeyError) throw e; await log(env, "scout", `بحث الويب تعذّر: ${e.message}`); }
-    report.qualified = await analyze(env, 8);
-    report.drafted = await draft(env, 3);
+    try { report.web = await webScout(env); }
+    catch (e) {
+      if (e instanceof NoKeyError || e instanceof StopShift) throw e;
+      if (!(e instanceof Unsupported)) await log(env, "scout", `بحث الويب تعذّر: ${e.message}`);
+    }
+    // The free engine has a daily allowance: 8 shifts x (4 analyses + 1 proposal) fits inside it.
+    const free = engineName(env) === "free";
+    report.engine = engineName(env);
+    report.qualified = await analyze(env, free ? 4 : 8);
+    report.drafted = await draft(env, free ? 1 : 3);
   } catch (e) {
     report.ok = false;
     report.error = e instanceof NoKeyError ? "no_key" : e.message;
-    await log(env, "ceo", e instanceof NoKeyError ? "الفريق متوقف: مفتاح Claude API غير مضاف بعد" : `خطأ في الوردية: ${e.message}`);
+    await log(env, "ceo", e instanceof NoKeyError ? "الفريق متوقف: لا يوجد محرك ذكاء اصطناعي"
+      : e instanceof StopShift ? "توقفنا مؤقتاً: انتهت الحصة المجانية لليوم، نكمل بالوردية القادمة" : `خطأ في الوردية: ${e.message}`);
   }
   await setMeta(env, "last_shift", new Date().toISOString());
   return report;
